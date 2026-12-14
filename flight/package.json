@@ -1,0 +1,32 @@
+{
+  "name": "dali-flight",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && npm run cf:types && tsc -p worker && vite build && node tools/catalog.mjs",
+    "preview": "vite preview",
+    "test": "node tools/check.mjs",
+    "cf:types": "wrangler types",
+    "cf:dev": "wrangler dev --local --ip 127.0.0.1 --port 4190",
+    "check:deploy": "npm run build && wrangler deploy --dry-run",
+    "test:room": "npm run test:world",
+    "pack": "node tools/pack.mjs",
+    "sync:packs": "node tools/catalog.mjs --sync",
+    "lan": "node tools/phone.mjs",
+    "test:world": "node tools/world.test.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.12.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.180.0",
+    "@types/ws": "8.18.2",
+    "esbuild": "^0.28.2",
+    "typescript": "5.9",
+    "vite": "^7.3.8",
+    "wrangler": "4.173.1",
+    "ws": "8.23.2"
+  }
+}

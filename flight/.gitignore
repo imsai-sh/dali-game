@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.cache/
+.venv/
+
+.ruff_cache/
+.wrangler/
+.dev.vars*
+.env*
+worker-configuration.d.ts
