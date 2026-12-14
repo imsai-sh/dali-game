@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "frame": "utm47n-620000-2850000",
+  "start": "old-town",
+  "home": "erhai",
+  "packs": [
+    "erhai",
+    "cangshan",
+    "old-town",
+    "longkan",
+    "xizhou",
+    "haishe",
+    "shuanglang",
+    "wase",
+    "xiaguan",
+    "caicun",
+    "putuo"
+  ]
+}

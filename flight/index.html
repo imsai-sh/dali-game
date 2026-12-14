@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#18495b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="云上大理" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="./apple-touch-icon.png"
+    />
+    <title>云上大理 · 洱海漫游</title>
+    <link rel="icon" href="./wing.svg" />
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="world" aria-label="云上大理，拖动环视"></canvas>
+      <div id="vignette"></div>
+      <div id="points"></div>
+      <div id="hud">
+        <header>
+          <div id="identity">
+            <img src="./wing.svg" alt="" />
+            <div>
+              <h1>云上大理</h1>
+              <small>DALI &nbsp; / &nbsp; SKYBOUND</small>
+            </div>
+          </div>
+          <div class="compass" aria-hidden="true">
+            <canvas id="tape"></canvas><i></i><strong id="heading"></strong>
+          </div>
+          <div id="tools">
+            <button id="sun" data-i="sun" aria-label="切换光照"></button>
+            <button
+              id="sound"
+              data-i="mute"
+              aria-label="开启音乐与环境音"
+              aria-controls="mixer"
+              aria-expanded="false"
+            ></button>
+            <button id="shot" data-i="photo" aria-label="拍照保存"></button>
+            <button id="help" data-i="help" aria-label="操作说明"></button>
+            <button id="expand" data-i="expand" aria-label="进入全屏"></button>
+          </div>
+        </header>
+        <button id="discover">
+          <span data-i="explore"></span>探索地点<kbd>G</kbd>
+        </button>
+        <button id="friends" aria-haspopup="dialog">
+          <span data-i="pair"></span><span>连接中</span>
+        </button>
+        <aside id="mixer" hidden aria-label="声音设置">
+          <header>
+            <strong>飞行原声</strong
+            ><button
+              id="audio-close"
+              data-i="x"
+              aria-label="收起声音设置"
+            ></button>
+          </header>
+          <div class="songs">
+            <button data-song>瓦上晴光</button
+            ><button data-song>洱海夜航</button>
+          </div>
+          <label for="music">背景音乐 <span id="music-vol"></span></label>
+          <input
+            type="range"
+            id="music"
+            aria-label="背景音乐音量"
+            min="0"
+            max="100"
+          />
+          <label for="ambient">环境音 <span id="ambient-vol"></span></label>
+          <input
+            type="range"
+            id="ambient"
+            aria-label="环境音音量"
+            min="0"
+            max="100"
+          />
+          <div class="audio-foot">
+            鸟鸣、微风与湖水<button id="audio-on">开启声音</button>
+          </div>
+        </aside>
+        <section id="region">
+          <button id="map" aria-label="航点地图">
+            <canvas id="radar"></canvas><span data-i="map"></span>
+          </button>
+          <div id="where">
+            <div class="micro">
+              <span class="location" data-i="loc"></span
+              ><span id="area-en"></span>
+            </div>
+            <h2 id="area"></h2>
+            <button id="openmap">航点地图 <kbd>M</kbd></button>
+            <button id="house-action" hidden>
+              <span>访民居</span> <kbd>N</kbd>
+            </button>
+          </div>
+        </section>
+        <a
+          id="town-credit"
+          hidden
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener"
+          >© OpenStreetMap 贡献者</a
+        >
+        <section id="controls">
+          <div id="mode">
+            <button id="auto"><i></i><span>自动巡航</span><kbd>F</kbd></button
+            ><b></b>
+            <button
+              id="view"
+              title="切换跟随、精灵正面与第一视角 (V)"
+              aria-label="切换视角"
+            >
+              <span data-i="eye"></span><span id="perspective">跟随视角</span
+              ><kbd>V</kbd>
+            </button>
+            <b></b><button id="pause" data-i="pause" aria-label="暂停"></button>
+          </div>
+          <div id="travel-hint"></div>
+          <div id="hints">
+            <span><em>W S</em>前后</span><span><em>A D</em>横移</span
+            ><span><em>E Q</em>升降</span><span><em>拖动</em>视野</span>
+          </div>
+        </section>
+        <section id="data">
+          <div>
+            <label
+              ><span data-i="alt"></span><span class="air-info">离地高度</span
+              ><span class="road-info">移动距离</span></label
+            ><strong id="height"></strong><small>m</small>
+          </div>
+          <b></b>
+          <div>
+            <label
+              ><span data-i="speed"></span><span class="air-info">飞行速度</span
+              ><span class="road-info">当前速度</span></label
+            ><strong id="speed"></strong><small>km/h</small>
+          </div>
+        </section>
+        <aside id="touch" aria-label="触屏操作">
+          <div id="stick" aria-label="方向和速度"><div></div></div>
+          <div id="climb">
+            <button id="rise" data-i="up" aria-label="上升"></button
+            ><button id="sink" data-i="down" aria-label="下降"></button>
+          </div>
+        </aside>
+      </div>
+      <div id="note" role="status"></div>
+
+      <dialog id="companions" aria-label="附近的旅人">
+        <div class="sheet">
+          <header>
+            <h3>附近的旅人</h3>
+            <button data-close data-i="x" aria-label="关闭同行面板"></button>
+          </header>
+          <div id="connection" role="status"></div>
+          <div id="pilots"></div>
+          <p id="sky-hint"></p>
+          <div class="pair-actions">
+            <button id="retry-sky" hidden>重新连接</button>
+            <button id="solo-flight">独自飞行</button>
+          </div>
+        </div>
+      </dialog>
+      <dialog id="explorer" aria-label="探索地点">
+        <div class="sheet">
+          <header>
+            <h3>探索地点</h3>
+            <select id="area-switch" aria-label="选择探索区域"></select>
+            <button data-close data-i="x" aria-label="关闭探索"></button>
+          </header>
+          <div class="book">
+            <div id="plan">
+              <canvas
+                id="town-chart"
+                aria-label="区域地图，点标记直接飞往，北方朝上"
+              ></canvas>
+              <div id="place-dots"></div>
+              <div class="map-scale">200 m</div>
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener"
+                >© OpenStreetMap 贡献者</a
+              >
+            </div>
+            <div id="pick">
+              <div class="search">
+                <span data-i="search"></span
+                ><input
+                  type="search"
+                  placeholder="找景点、街巷、吃喝…"
+                  aria-label="搜索区域地点"
+                  id="find"
+                />
+              </div>
+              <div id="filters"></div>
+              <div id="nearby"></div>
+              <article id="place">
+                <header>
+                  <h4></h4>
+                  <button id="save-place"></button>
+                </header>
+                <p id="about"></p>
+                <button id="neighbor"></button>
+                <div class="actions">
+                  <button id="takeoff">
+                    飞到这里 <span data-i="fly"></span></button
+                  ><a id="amap" target="_blank" rel="noopener noreferrer"
+                    >高德地图 ↗</a
+                  >
+                </div>
+              </article>
+            </div>
+          </div>
+          <footer>
+            点地图标记直接飞往。距离为空中直线距离，商户和市集请出发前核实。路网与部分建筑轮廓来自开放地图，其余院落及外观为模拟。
+            <a href="./credits.txt" target="_blank" rel="noopener"
+              >数据来源 ↗</a
+            >
+          </footer>
+        </div>
+      </dialog>
+      <dialog id="atlas">
+        <div class="sheet">
+          <header>
+            <h3>航点地图</h3>
+            <button data-close data-i="x" aria-label="关闭地图"></button>
+          </header>
+          <div id="map-ui">
+            <div id="fullchart">
+              <img src="./world/chart.jpg" alt="苍山洱海地形图" />
+              <div id="markers"></div>
+              <div id="me"></div>
+              <span class="north">N</span>
+            </div>
+            <div id="routes">
+              <h4>选择飞行目的地</h4>
+              <div id="list"></div>
+            </div>
+          </div>
+        </div>
+      </dialog>
+      <dialog id="print">
+        <div class="sheet">
+          <header>
+            <h3>飞行照片</h3>
+            <button data-close data-i="x" aria-label="关闭照片"></button>
+          </header>
+          <img id="snapshot" alt="刚刚拍摄的飞行画面" />
+          <div class="save">
+            <span id="caption"></span><a id="savepic" download>保存照片 ↓</a>
+          </div>
+        </div>
+      </dialog>
+      <dialog id="screen-guide" aria-labelledby="screen-title">
+        <div class="sheet">
+          <header>
+            <h3 id="screen-title">在 iPhone 上全屏玩</h3>
+            <button data-close data-i="x" aria-label="关闭全屏说明"></button>
+          </header>
+          <div class="screen-option">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M8 9H5v12h14V9h-3M12 15V2m-4 4 4-4 4 4" />
+            </svg>
+            <div>
+              <strong>从主屏幕启动</strong>
+              <p>
+                在 Safari 点「共享」→「添加到主屏幕」。若有「作为网页 App
+                打开」，请保持开启。点「添加」后，从主屏幕打开「云上大理」。
+              </p>
+            </div>
+          </div>
+          <div class="screen-option">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="3" y="4" width="18" height="9" rx="2" />
+              <path d="M3 17h18M3 21h12" />
+            </svg>
+            <div>
+              <strong>只想临时收起顶栏</strong>
+              <p>点 Safari 地址栏左侧的页面菜单 →「更多」→「隐藏工具栏」。</p>
+            </div>
+          </div>
+        </div>
+      </dialog>
+      <dialog id="guide">
+        <div class="sheet">
+          <header>
+            <h3>漫游手册</h3>
+            <button data-close data-i="x" aria-label="关闭操作说明"></button>
+          </header>
+          <p>
+            小洱能沿湖漫游，也能飞上云端。拖动环视，按住空格或 E
+            上升，松开悬停，按 Q 下降。贴近地面时会跟随路面和楼梯。按 V
+            依次查看精灵正面、第一视角和跟随视角。
+          </p>
+          <p>
+            龙龛支持贴地探索。点「访民居」或按 N 前往院门，靠近后按 X
+            或直接点门开关。室内为游戏虚构。按 0
+            降落，在其他地区会飞回龙龛。5、6、7 升至 50、100、300 米，B
+            从湖面回望。
+          </p>
+          <p>
+            点空中的地标直接飞过去，途中拖动画面或按方向键可以接管。按 G
+            分区找吃喝、收藏地点，按 M
+            跨区飞行。点右上角查看附近的旅人，选择一位跟随飞行。拖动转向即可自由飞行。
+          </p>
+          <div class="manual">
+            <span>前进 · 后退</span><span><kbd>W</kbd><kbd>S</kbd></span>
+            <span>左右横移</span><span><kbd>A</kbd><kbd>D</kbd></span>
+            <span>下降 · 上升</span><span><kbd>Q</kbd><kbd>E</kbd></span>
+            <span>加速</span><span><kbd>Shift</kbd></span>
+            <span>转向 · 俯仰</span><span>拖动画面</span>
+            <span>切换巡航 · 视角</span><span><kbd>F</kbd><kbd>V</kbd></span>
+            <span>航点地图 · 暂停</span><span><kbd>M</kbd><kbd>P</kbd></span>
+            <span>隐藏界面 · 飞往洱海</span
+            ><span><kbd>H</kbd><kbd>R</kbd></span>
+          </div>
+          <p class="touchHelp">
+            手机横屏游玩，用左摇杆移动，按住右侧箭头升降，松开悬停，轻扫画面调整视角。轻点地名可直接飞到该处。
+          </p>
+          <footer>
+            各区路网与部分建筑轮廓来自 © OpenStreetMap 贡献者，外观为模拟。<a
+              href="./credits.txt"
+              target="_blank"
+              rel="noopener"
+              >素材与数据来源 ↗</a
+            >
+          </footer>
+        </div>
+      </dialog>
+      <dialog
+        id="rotate"
+        aria-labelledby="rotate-title"
+        aria-describedby="rotate-help"
+      >
+        <div class="lake-sky" aria-hidden="true"></div>
+        <div class="rotate-logo"><img src="./wing.svg" alt="" />云上大理</div>
+        <div class="rotate-copy">
+          <svg
+            viewBox="0 0 120 110"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <g class="device">
+              <rect
+                x="39"
+                y="17"
+                width="42"
+                height="76"
+                rx="8"
+                fill="#113447"
+                fill-opacity=".32"
+              />
+              <path d="M55 24h10M54 86h12" stroke-width="2.4" />
+            </g>
+            <path
+              d="M12 44a49 49 0 0 1 37-37m-9-3 10 3-4 10M108 66a49 49 0 0 1-37 37m9 3-10-3 4-10"
+              stroke="#ffe1a3"
+              stroke-width="2.5"
+            />
+          </svg>
+          <h2 id="rotate-title">请将手机横过来</h2>
+          <p id="rotate-help">若画面没有旋转，请关闭竖屏锁定</p>
+        </div>
+        <div class="home-tip">
+          <strong>从主屏幕打开，免去 Safari 顶栏</strong>
+          <span>在 Safari 点「共享」→「添加到主屏幕」</span>
+        </div>
+      </dialog>
+      <div id="loading">
+        <img src="./wing.svg" alt="" /><strong>云上大理</strong>
+        <div><i></i></div>
+        <p>正在准备苍山洱海</p>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

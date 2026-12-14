@@ -1,0 +1,500 @@
+/* The native modal also covers an already open map, guide or photograph. */
+#rotate {
+  outline: none;
+  width: 100%;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: #16394c;
+  backdrop-filter: none;
+  isolation: isolate;
+  text-align: center;
+  overflow: hidden;
+  touch-action: none;
+}
+#rotate::backdrop {
+  background: #16394c;
+  backdrop-filter: none;
+}
+.lake-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url('/erhai-dusk.svg') center bottom / cover no-repeat;
+}
+.rotate-logo,
+.rotate-copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rotate-logo {
+  margin-top: max(8dvh, calc(10px + env(safe-area-inset-top)));
+  gap: 11px;
+  font: 600 19px var(--serif);
+  letter-spacing: 0.21em;
+}
+.rotate-logo img {
+  width: 40px;
+}
+.rotate-copy {
+  position: absolute;
+  top: 37%;
+  width: 100%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  text-shadow: 0 1px 7px #103b4b55;
+}
+.rotate-copy svg {
+  width: clamp(62px, 12dvh, 102px);
+  height: auto;
+  overflow: visible;
+}
+.device {
+  transform-origin: 60px 55px;
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #rotate[open] .device {
+    animation: turn-phone 3.6s cubic-bezier(0.47, 0.02, 0.19, 1) infinite;
+  }
+}
+@keyframes turn-phone {
+  0%,
+  12% {
+    transform: rotate(0);
+    opacity: 1;
+  }
+  47%,
+  83% {
+    transform: rotate(90deg);
+    opacity: 1;
+  }
+  94% {
+    transform: rotate(90deg);
+    opacity: 0;
+  }
+  95% {
+    transform: rotate(0);
+    opacity: 0;
+  }
+}
+#rotate-title {
+  font-size: clamp(20px, 6.7vw, 30px);
+  margin: 3dvh 0 1.4dvh;
+  letter-spacing: 0.12em;
+}
+#rotate-help {
+  font-size: clamp(12px, 3.3vw, 15px);
+  letter-spacing: 0.05em;
+  color: #f2f8fc;
+}
+
+/* Keep the two thumb zones out of the route and the home indicator. */
+.phone-wide {
+  --left: max(15px, calc(env(safe-area-inset-left) + 6px));
+  --right: max(15px, calc(env(safe-area-inset-right) + 6px));
+  --top: max(10px, env(safe-area-inset-top));
+  --bottom: max(13px, calc(env(safe-area-inset-bottom) + 5px));
+  --stick-size: clamp(76px, 24dvh, 108px);
+  --reach: calc(var(--bottom) + clamp(19px, 7dvh, 42px));
+}
+.phone-wide #hud > header {
+  top: var(--top);
+  left: auto;
+  right: var(--right);
+}
+.phone-wide #identity,
+.phone-wide .compass,
+.phone-wide #openmap,
+.phone-wide #hud kbd,
+.phone-wide #hints,
+.phone-wide #travel-hint {
+  display: none;
+}
+.phone-wide #tools {
+  gap: 6px;
+}
+.phone-wide #tools button {
+  width: 36px;
+  height: 36px;
+  background: #0c273a75;
+}
+.phone-wide #tools svg {
+  width: 17px;
+  height: 17px;
+}
+.phone-wide #region {
+  left: var(--left);
+  top: var(--top);
+  bottom: auto;
+  gap: 10px;
+}
+.phone-wide #where {
+  max-width: clamp(85px, 16vw, 180px);
+}
+.phone-wide #area,
+.phone-wide #area-en {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.phone-wide #area {
+  margin: 3px 0 0;
+  font-size: clamp(16px, 2.4vw, 21px);
+  letter-spacing: 0.09em;
+}
+.phone-wide #where .micro {
+  font-size: 10px;
+  gap: 3px;
+  line-height: 16px;
+}
+.phone-wide .micro svg {
+  width: 12px;
+  height: 13px;
+}
+.phone-wide #map {
+  width: clamp(50px, 15dvh, 68px);
+  flex: none;
+}
+.phone-wide #map > span {
+  width: 20px;
+  height: 20px;
+}
+.phone-wide #map svg {
+  width: 12px;
+}
+.phone-wide #discover,
+.phone-wide #friends {
+  padding: 0 12px;
+  height: 35px;
+  font-size: 12px;
+  gap: 6px;
+  background: #102934a3;
+}
+.phone-wide #discover {
+  left: var(--left);
+  top: calc(var(--top) + clamp(50px, 15dvh, 68px) + 9px);
+}
+.phone-wide #friends {
+  right: var(--right);
+  top: calc(var(--top) + 46px);
+}
+.phone-wide #mixer {
+  top: calc(var(--top) + 44px);
+  right: var(--right);
+  max-height: calc(100dvh - var(--top) - var(--bottom) - 44px);
+  overflow-y: auto;
+}
+.phone-wide #controls {
+  bottom: var(--bottom);
+}
+.phone-wide #mode button {
+  font-size: 12px;
+  height: 38px;
+  padding: 0 10px;
+}
+.phone-wide #mode #pause {
+  width: 40px;
+  padding: 0;
+}
+.phone-wide #touch {
+  display: block;
+}
+.phone-wide #stick {
+  left: calc(var(--left) + 12px);
+  bottom: var(--reach);
+  width: var(--stick-size);
+  height: var(--stick-size);
+  background: radial-gradient(circle, #102d3b35 45%, #102d3b6e);
+  border-color: #ffffff9c;
+}
+.phone-wide #stick div {
+  width: 41%;
+  height: 41%;
+  background: #fffc;
+}
+.phone-wide #climb {
+  right: calc(var(--right) + 13px);
+  bottom: var(--reach);
+  gap: 9px;
+  align-items: center;
+  justify-items: center;
+}
+.phone-wide #climb button {
+  width: 48px;
+  height: 48px;
+  background: #0c283f91;
+}
+.phone-wide #climb #house-action:not([hidden]) {
+  position: absolute;
+  right: calc(100% + 11px);
+  bottom: 0;
+  margin: 0;
+  width: 66px;
+  height: 40px;
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 550;
+  border-color: #ffe1a384;
+  background: #102b36bf;
+}
+.phone-wide #data {
+  right: var(--right);
+  bottom: max(6px, env(safe-area-inset-bottom));
+  gap: 12px;
+  pointer-events: none;
+}
+.phone-wide #data > div {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.phone-wide #data label {
+  margin: 0;
+  font-size: 0;
+  gap: 0;
+}
+.phone-wide #data svg {
+  width: 15px;
+  height: 15px;
+}
+.phone-wide #data strong {
+  font-size: 15px;
+}
+.phone-wide #data small {
+  font-size: 10px;
+  margin: 0;
+}
+.phone-wide #data b {
+  display: none;
+}
+.phone-wide #town-credit {
+  left: var(--left);
+  bottom: max(5px, env(safe-area-inset-bottom));
+  font-size: 9px;
+}
+.phone-wide #note {
+  white-space: normal;
+  text-align: center;
+  top: calc(var(--top) + 52px);
+  max-width: 49vw;
+  font-size: 12px;
+  padding: 8px 14px;
+}
+.phone-wide dialog:not(#rotate) {
+  max-width: calc(100% - var(--left) - var(--right));
+  max-height: calc(100dvh - var(--top) - var(--bottom));
+  margin: auto;
+  top: calc((var(--top) - var(--bottom)) / 2);
+}
+.phone-wide .sheet,
+.phone-wide #explorer .sheet {
+  padding: 14px 17px;
+}
+.phone-wide .sheet > header {
+  margin-bottom: 9px;
+  position: sticky;
+  top: 0;
+  padding: 5px 0;
+  margin-top: -5px;
+  z-index: 4;
+  background: #112832;
+}
+.phone-wide .sheet > header h3 {
+  font-size: 20px;
+}
+.phone-wide #explorer .sheet > header {
+  margin-bottom: 9px;
+}
+.phone-wide .sheet > header button {
+  flex-shrink: 0;
+}
+#tools #expand[hidden] {
+  display: none;
+}
+.phone-wide #atlas {
+  width: min(760px, 94vw);
+}
+.phone-wide #map-ui {
+  grid-template-columns: minmax(185px, 0.86fr) 1.35fr;
+  gap: 12px;
+}
+.phone-wide #fullchart {
+  width: min(100%, calc(100dvh - var(--top) - var(--bottom) - 92px));
+}
+.phone-wide #list {
+  gap: 0 8px;
+}
+.phone-wide #list button small {
+  display: none;
+}
+.phone-wide #explorer {
+  width: min(900px, 95vw);
+}
+.phone-wide .book {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 14px;
+}
+.phone-wide #plan {
+  position: sticky;
+  top: 53px;
+  height: clamp(152px, calc(100dvh - var(--top) - var(--bottom) - 82px), 430px);
+  align-self: start;
+}
+.phone-wide #filters {
+  margin: 7px 0;
+  gap: 3px;
+}
+.phone-wide #filters button {
+  font-size: 12px;
+  min-height: 32px;
+  padding: 0 4px;
+}
+.phone-wide #nearby {
+  height: clamp(92px, 28dvh, 148px);
+}
+.phone-wide .search input {
+  font-size: 16px;
+}
+.phone-wide .manual {
+  display: none;
+}
+.phone-wide .touchHelp {
+  display: block;
+}
+@media (max-width: 779px) {
+  .phone-wide #tools button {
+    height: 34px;
+    width: 34px;
+  }
+  .phone-wide #tools {
+    gap: 4px;
+  }
+}
+@media (max-width: 700px) {
+  .phone-wide #where {
+    max-width: 106px;
+  }
+  .phone-wide #mode #perspective {
+    display: none;
+  }
+  .phone-wide #mode #view {
+    width: 40px;
+  }
+  .phone-wide #data {
+    gap: 7px;
+  }
+  .phone-wide #map {
+    width: 49px;
+  }
+  .phone-wide #discover {
+    top: calc(var(--top) + 57px);
+  }
+  .phone-wide #region {
+    gap: 7px;
+  }
+}
+@media (max-width: 625px) {
+  .phone-wide #where {
+    max-width: min(82px, 14vw);
+  }
+  .phone-wide #data svg {
+    display: none;
+  }
+  .phone-wide #tools {
+    gap: 3px;
+  }
+}
+@media (max-height: 310px) {
+  .phone-wide {
+    --reach: calc(var(--bottom) + 16px);
+    --top: 6px;
+  }
+  .phone-wide #climb {
+    gap: 6px;
+    bottom: calc(var(--reach) + 6px);
+  }
+  .phone-wide #climb button {
+    width: 42px;
+    height: 42px;
+  }
+  .phone-wide #discover,
+  .phone-wide #friends {
+    height: 32px;
+  }
+}
+
+.home-tip {
+  display: none;
+}
+.ios-guide .home-tip {
+  position: absolute;
+  bottom: max(9dvh, calc(env(safe-area-inset-bottom) + 16px));
+  left: 0;
+  width: 100%;
+  display: grid;
+  gap: 7px;
+  color: #f2f8fc;
+  font-size: clamp(12px, 3.3vw, 15px);
+  text-shadow: 0 1px 5px #103b4b;
+}
+.home-tip strong {
+  font-size: 1.1em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+#screen-guide {
+  width: min(534px, 92vw);
+}
+.screen-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 6px 0 3px;
+}
+.screen-option + .screen-option {
+  border-top: 1px solid #ffffff26;
+  margin-top: 12px;
+  padding-top: 14px;
+}
+.screen-option svg {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  width: 23px;
+  height: 23px;
+}
+.screen-option strong {
+  color: var(--gold);
+  font-weight: 600;
+  font-size: 15px;
+}
+.screen-option p {
+  margin-top: 4px;
+  line-height: 1.6;
+}
+@media (max-height: 310px) {
+  #screen-guide .sheet {
+    padding-block: 9px;
+  }
+  #screen-guide .sheet header {
+    margin-bottom: 1px;
+  }
+  .screen-option + .screen-option {
+    padding-top: 8px;
+    margin-top: 5px;
+  }
+}
+@media (max-width: 625px) {
+  .phone-wide #tools button {
+    width: 31px;
+    height: 33px;
+  }
+}
