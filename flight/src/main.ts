@@ -1,9 +1,11 @@
+import { progress, arrive, launchError } from './launch'
 import { promenade } from './shore'
 import { Explorer, closestStreet, type Place } from './explore'
 import { Soundscape } from './sound'
 import { Companions } from './companions'
 import './app.css'
 import './handset.css'
+import './hud.css'
 import { screenControls, watchHandset } from './handset'
 import * as T from 'three'
 import { regionAt, startIndex, homeIndex } from './regions'
@@ -15,7 +17,6 @@ import { Flock } from './flock'
 import { PlayerView, portraitViews } from './actors'
 
 const cv = el<HTMLCanvasElement>('#world')
-const loading = el('#loading')
 const game = el('#game')
 const screen = screenControls(game)
 const handset = watchHandset(game, el<HTMLDialogElement>('#rotate'))
@@ -35,20 +36,19 @@ async function run() {
     powerPreference: 'high-performance',
   })
   renderer.autoClear = false
-  const atlas = await assets(
-    (f) => (el('#loading i').style.width = Math.round(f * 100) + '%'),
-  )
+  const atlas = await assets((f) => progress(Math.round(f * 72)))
   const scene = new Scenery(atlas)
   const flock = new Flock(scene.villages.group)
   const cam = new T.PerspectiveCamera(50, 1, 4, 60000)
   const p = new Pilot(atlas.world)
   const spirit = new PlayerView(p.skin)
-  const shore = await promenade(p, renderer).catch((e) => {
-    console.error('湖岸细节加载失败', e)
-    notify('湖岸细节未加载，仍可飞行')
+  const shore = await promenade(p, renderer, progress, scene).catch((e) => {
+    console.error('街区细节加载失败', e)
+    notify('街区细节未加载，仍可飞行')
     return undefined
   })
-  const travel = shore?.travel
+  progress(95)
+  let travel = shore?.travel
   if (p.mode === 'fly' && !travel?.close)
     await scene.districts.prepare(stops[startIndex])
   const map = el<HTMLDialogElement>('#atlas'),
@@ -110,11 +110,16 @@ async function run() {
   new ResizeObserver(fitViewport).observe(game)
   window.addEventListener('resize', fitViewport)
   window.addEventListener('pageshow', fitViewport)
-  const companions = new Companions(p, scene.villages.group, () => {
-    dirty = true
-    if (p.following) panel.destination = undefined
-    pauseButton()
-  })
+  const companions = new Companions(
+    p,
+    scene.villages.group,
+    () => {
+      dirty = true
+      if (p.following || p.flight?.target?.meet) panel.destination = undefined
+      pauseButton()
+    },
+    () => travel,
+  )
   panel.peers = companions.network.remote
   function pauseButton() {
     icon(
@@ -123,9 +128,9 @@ async function run() {
       p.paused ? '继续漫游' : '暂停',
     )
   }
-  function visit(i: number, place?: Place) {
+  function visit(i: number, place?: Place, approach = true) {
     if (travel) travel.cancel()
-    if (!p.flyTo(i, place)) return
+    if (!p.flyTo(i, place, approach)) return
     if (map.open) map.close()
     if (!place) explorer.reset()
     panel.destination = place
@@ -160,7 +165,13 @@ async function run() {
       p.paused = false
       pauseButton()
     }
-    if (travel?.close && !p.flight && !p.following && !p.cruise) {
+    if (
+      travel &&
+      (travel.close || travel.outside) &&
+      !p.flight &&
+      !p.following &&
+      !p.cruise
+    ) {
       travel.toggle()
       dirty = true
       return
@@ -194,7 +205,7 @@ async function run() {
     snap = true
     dirty = true
   }
-  el('#help').onclick = () => {
+  el('#shortcut-guide').onclick = el('#help').onclick = () => {
     p.clear()
     help.showModal()
   }
@@ -232,6 +243,20 @@ async function run() {
     },
     () => notify('当前浏览器不支持全屏'),
   )
+  const more = el('#more')
+  const actions = el('#actions')
+  function showTools(open: boolean) {
+    actions.hidden = !open
+    more.setAttribute('aria-expanded', String(open))
+  }
+  more.onclick = () => showTools(actions.hidden)
+  actions.onclick = (e) => {
+    if ((e.target as Element).closest('button')) showTools(false)
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (!actions.contains(e.target as Node) && !more.contains(e.target as Node))
+      showTools(false)
+  })
   const audio = new Soundscape()
   const presence = companions.network
   const keys: Record<string, () => void> = {
@@ -240,7 +265,7 @@ async function run() {
     KeyM: openMap,
     KeyG: () => explorer.open(),
     KeyV: view,
-    KeyR: () => visit(homeIndex),
+    KeyR: () => visit(homeIndex, undefined, false),
     KeyH: () => {
       el('#game').classList.toggle('clean')
       if (el('#game').classList.contains('clean')) notify('按 H 恢复界面')
@@ -256,10 +281,20 @@ async function run() {
       return
     if (e.metaKey || e.ctrlKey || e.altKey || handset.blocked) return
     if (showDialog()) {
-      if (e.target instanceof HTMLInputElement) return
+      if (e.target instanceof HTMLInputElement && e.target.type !== 'radio')
+        return
       if (e.code === 'KeyM' && map.open) map.close()
       if (e.code === 'KeyG' && explorer.modal.open) explorer.modal.close()
       return
+    }
+    if (!actions.hidden) {
+      if (e.code === 'Escape') {
+        showTools(false)
+        more.focus()
+        return
+      }
+      if (e.code !== 'Tab' && e.code !== 'Enter' && e.code !== 'Space')
+        showTools(false)
     }
     if (e.code === 'Escape') {
       if (travel?.transfer) travel.cancel()
@@ -480,12 +515,16 @@ async function run() {
         const flight = p.flight
         const leader = p.following
         const track = leader && presence.remote.get(leader.id)
+        travel = shore?.sync()
         if (travel) travel.step(dt, track)
         else p.step(dt, track)
         if (leader && !p.following && (!track || track.distant))
           notify('已离开同伴附近，恢复自由飞行')
         if (flight && !p.flight && !leader) {
-          if (p.speed === 0 && flight.target) notify('已到达 · ' + flight.name)
+          if (p.speed === 0 && flight.target?.meet) {
+            companions.arrived(flight.target.meet, !!flight.target.retry)
+          } else if (p.speed === 0 && flight.target)
+            notify('已到达 · ' + flight.name)
           else if (!p.cruise) {
             explorer.reset()
             panel.destination = undefined
@@ -535,6 +574,7 @@ async function run() {
       companions.tick(now, dt, cam, shore?.occluded)
       if (shore) shore.player(spirit, held ? 0 : dt)
       else spirit.update(held ? 0 : dt, p)
+      scene.light(t, day)
       const landscape = () =>
         scene.draw(renderer, cam, t, day, yaw, pitch, roll)
       if (
@@ -552,7 +592,9 @@ async function run() {
         cam,
         day,
         p,
-        travel?.close ? travel.at.y : Infinity,
+        travel && (travel.close || travel.outside)
+          ? travel.clearance
+          : Infinity,
       )
       if (snap) photo()
       if (!el('#game').classList.contains('clean')) {
@@ -560,7 +602,8 @@ async function run() {
         if (!explorer.modal.open && !p.flight && nearby) explorer.use(nearby)
         panel.townChart =
           nearby === explorer.region ? explorer.chart : undefined
-        const streetView = travel?.close && travel.at.y < 32
+        const streetView =
+          travel && (travel.close || travel.outside) && travel.clearance < 32
         el('#points').classList.toggle('street-view', !!streetView)
         if (!streetView) {
           panel.beacons(cam, companions.labels)
@@ -578,14 +621,14 @@ async function run() {
           }
           shore?.hud()
           el('#perspective').textContent = portraitViews[p.view]
+          el('#view').title = portraitViews[p.view] + ' · 切换视角 (V)'
           update = now
         }
       }
       dirty = false
       if (first) {
         first = false
-        loading.style.opacity = '0'
-        setTimeout(() => loading.remove(), 590)
+        arrive()
       }
     }
     requestAnimationFrame(loop)
@@ -594,7 +637,5 @@ async function run() {
 }
 run().catch((e) => {
   console.error(e)
-  el('#loading p').innerText = e.message.includes('WebGL')
-    ? '请开启浏览器硬件加速并启用 WebGL 2'
-    : '场景加载失败，请刷新重试'
+  launchError(e)
 })

@@ -1,51 +1,118 @@
+import { cityLots } from './city'
 import { placeSeed } from './style'
 import { prepareHomes } from './residences'
 import { stream } from './route'
+import { frontageStyle } from './inn'
 
-// Geometry, inferred building envelopes, and dressing remain separate.
-// The district file pairs plans with the first N building entries.
+// Project once. The two shoreline / urban layout policies only decide which
+// lots fit. Rendering, room design, seeds and collision use the same records.
 export function lots(route, district) {
-  const { region, config, bend, shore, min, max } = route,
-    r = stream(config.seed)
-  const homes = [],
-    copse = [],
-    pleins = [],
-    lanes = [],
-    fields = [],
-    ponds = [],
-    plans = [],
-    shops = [],
-    openings = []
-  const xy = ([x, z]) => route.local(x, z)
-  const close = (x, s) =>
-    s >= route.district.first &&
-    s <= route.district.last &&
-    x < route.district.inland &&
-    x > shore(s) - 12
-  for (const [id, , points, w] of region.streets.roads) {
-    if (id === config.way) continue
+  const { region, config: q, shore } = route,
+    city = q.city
+  const xy = ([a, b]) => route.local(a, b)
+  const close = city
+    ? (x, s) => route.margin(x, s) > -44
+    : (x, s) =>
+        s >= route.district.first &&
+        s <= route.district.last &&
+        x < route.district.inland &&
+        x > shore(s) - 12
+  const models = route.landmarks
+  const main = new Set([q.way, ...(city?.links ?? [])])
+  const lanes = []
+  for (const [id, name, points, w, , area] of region.streets.roads) {
+    if (!city && (main.has(id) || id === q.waterfront?.source.plaza)) continue
     const path = points.map(xy)
-    if (!path.some(([x, s]) => close(x, s))) continue
-    lanes.push({ id, path, w })
-    for (const [x, s] of path)
-      if (Math.abs(x - bend(s)) < 3.3) openings.push([s, w])
+    const append = (part, primary) => {
+      if (part.length > 1 && part.some(([x, s]) => close(x, s)))
+        lanes.push({ id, name, path: part, w, area, main: primary })
+    }
+    if (city && id === q.way) {
+      append(path.slice(0, q.first + 1), false)
+      append(path.slice(q.first, q.last + 1), true)
+      append(path.slice(q.last), false)
+    } else append(path, main.has(id))
   }
-  const piers = region.streets.docks.map((p) => p.map(xy))
-  const localHouses = district.houses.map(([a, b, d, l, deg, h], i) => {
-    const [x, s] = route.local(a, b)
-    const plan = district.plans[i]
-    return {
+  const houses = []
+  for (const [i, [e, n, d, l, deg, h]] of district.houses.entries()) {
+    const [x, s] = route.local(e, n)
+    // town.bin pairs the first N houses and outlines by index.
+    const plan = district.plans[i],
+      id = plan?.[0]
+    if ((city || !plan) && !close(x, s)) continue
+    if (plan && models.some((m) => m.m.replaces === id)) continue
+    if (!plan && models.some((m) => m.inside(x, s, Math.hypot(d, l) / 2)))
+      continue
+    const house = {
       x,
       s,
       d,
       l,
       h,
-      a: (deg * Math.PI) / 180 + config.rotation,
-      seed: placeSeed(route, 'house', x, s, plan?.[0]),
-      outline: plan?.[1].map(xy),
-      id: plan?.[0],
+      a: (deg * Math.PI) / 180 + q.rotation,
+      seed: placeSeed(route, 'house', x, s, id),
     }
-  })
+    if (plan) Object.assign(house, { id, outline: plan[1].map(xy) })
+    if (
+      q.architecture === 'lakeside' &&
+      (city?.setting ||
+        (s >= route.min && s <= route.max && Math.abs(x - route.bend(s)) < 85))
+    )
+      house.lakeside = true
+    const override = q.detail?.overrides?.[id]
+    house.finish = override
+      ? { ...q.detail.finishes, ...override }
+      : q.detail?.finishes
+    houses.push(house)
+  }
+  const input = { xy, inside: close, lanes, houses, models }
+  const layout = city
+    ? cityLots(route, district, intersects, input)
+    : waterfrontLots(route, district, input)
+  const { shops, homes, plans, copse, gates = [], streetTrees = [] } = layout
+  const plots = shops.map((b) => ({
+    x: b.x + (b.side ?? 1) * (b.yard ? 9 : b.depth / 2),
+    s: b.s,
+    d: b.yard ? 18 : b.depth,
+    l: b.width,
+    a: 0,
+  }))
+  for (let i = copse.length - 1; i >= 0; i--) {
+    const t = copse[i]
+    if (models.some((m) => m.inside(t.x, t.s, 1))) copse.splice(i, 1)
+    else t.seed ??= placeSeed(route, 'tree', t.x, t.s)
+  }
+  prepareHomes(
+    homes,
+    lanes,
+    [...plans, ...gates, ...plots, ...models],
+    copse,
+    q.homeNames ?? ['民居'],
+  )
+  copse.push(...streetTrees)
+  delete layout.streetTrees
+  return layout
+}
+
+function waterfrontLots(
+  route,
+  district,
+  { xy, inside: close, lanes, houses: localHouses, models },
+) {
+  const { region, config, bend, shore, min, max } = route,
+    r = stream(config.seed)
+  const homes = [],
+    copse = [],
+    pleins = [],
+    fields = [],
+    ponds = [],
+    plans = [],
+    shops = [],
+    openings = []
+  for (const { path, w } of lanes)
+    for (const [x, s] of path)
+      if (Math.abs(x - bend(s)) < 3.3) openings.push([s, w])
+  const piers = region.streets.docks.map((p) => p.map(xy))
   for (const house of localHouses) {
     const { x, s, d, l, outline } = house
     if (outline) {
@@ -55,7 +122,8 @@ export function lots(route, district) {
     if (!close(x, s) || x < bend(s) + 24 + Math.max(d, l) * 0.45) continue
     homes.push(house)
   }
-  const measured = plans.map(({ outline: p }) => [
+  const fixed = [...plans, ...models]
+  const measured = fixed.map(({ outline: p }) => [
     Math.min(...p.map((v) => v[0])),
     Math.max(...p.map((v) => v[0])),
     Math.min(...p.map((v) => v[1])),
@@ -117,7 +185,7 @@ export function lots(route, district) {
     // diagonal shop sits parallel to a measured wall. Clip in facade space.
     const near = measured.flatMap(([a, b, c, d], j) =>
       a < x + 26 && b > x - 8 && c < s + width / 2 && d > s - width / 2
-        ? [plans[j].outline]
+        ? [fixed[j].outline]
         : [],
     )
     const blocked = (depth) =>
@@ -142,6 +210,16 @@ export function lots(route, district) {
     const yard = depth === 8.7 && !blocked(19)
     // Keep the original layout stream independent of appearance.
     r()
+    if (route.survey?.inPark(x + depth / 2, s)) {
+      // Consume the same design draws. A park edit must not reshuffle
+      // addresses or appearances elsewhere along the road.
+      if (yard) {
+        r()
+        r()
+      }
+      return
+    }
+    const seed = placeSeed(route, 'shop', x, s)
     shops.push({
       yard,
       arcade,
@@ -153,7 +231,11 @@ export function lots(route, district) {
       width,
       depth,
       floors,
-      seed: placeSeed(route, 'shop', x, s),
+      seed,
+      facade:
+        config.architecture === 'lakeside'
+          ? frontageStyle(config, seed, depth, width, floors)
+          : undefined,
       label: config.signs[i % config.signs.length],
     })
     if (yard) {
@@ -209,18 +291,77 @@ export function lots(route, district) {
   for (let s = min - 330; s < max + 360; s += 42)
     for (let x = 650; x < 1420; x += 73)
       fields.push({ x, s, w: 72, l: 40, a: r(-0.05, 0.05), flavour: r() })
-  const fixed = [
-    ...plans,
-    ...shops.map((b) => ({
-      x: b.x + (b.yard ? 9 : b.depth / 2),
-      s: b.s,
-      d: b.yard ? 18 : b.depth,
-      l: b.width,
-      a: 0,
-    })),
-  ]
-  prepareHomes(homes, lanes, fixed, copse, config.homeNames ?? ['民居'])
-  for (const t of copse) t.seed = placeSeed(route, 'tree', t.x, t.s)
+  if (route.survey) {
+    // The park normally contains small footpaths and trees. Preserve
+    // mapped buildings and keep inferred housing outside the public area.
+    for (let i = homes.length - 1; i >= 0; i--) {
+      const h = homes[i]
+      if (route.survey.inPark(h.x, h.s)) homes.splice(i, 1)
+    }
+    const park = stream(
+      placeSeed(route, 'park', 0, 0, config.waterfront.source.park),
+    )
+    for (let k = 0; k < 460; k++) {
+      const s = park(
+        config.waterfront.source.range[0],
+        config.waterfront.source.range[1],
+      )
+      const x = park(shore(s) + 1.45, bend(s) + 42)
+      if (
+        !route.survey.inPark(x, s) ||
+        Math.abs(x - bend(s)) < 9 * route.width(s) ||
+        measured.some(
+          ([lo, hi, l, h]) =>
+            x > lo - 3 && x < hi + 3 && s > l - 3 && s < h + 3,
+        ) ||
+        lanes.some(({ path, w }) =>
+          path.slice(1).some(([b, t], k) => {
+            const [a, u] = path[k],
+              dx = b - a,
+              ds = t - u
+            const h = Math.min(
+              1,
+              Math.max(
+                0,
+                ((x - a) * dx + (s - u) * ds) / (dx * dx + ds * ds || 1),
+              ),
+            )
+            return Math.hypot(x - a - dx * h, s - u - ds * h) < 2 + w / 2
+          }),
+        ) ||
+        copse.some((t) => (t.x - x) ** 2 + (t.s - s) ** 2 < 23)
+      )
+        continue
+      copse.push({ x, s, h: park(4.4, 10.5), type: park() < 0.066 })
+    }
+    // A mapped tree takes priority over painted fillers. Keep the plaza and pier approaches open.
+    const survey = route.survey
+    for (let i = copse.length - 1; i >= 0; i--) {
+      const { x, s } = copse[i]
+      if (
+        survey.inPlaza(x, s) ||
+        survey.trees.some((t) => Math.hypot(x - t.x, s - t.s) < 4) ||
+        (x < route.bend(s) - 5.2 &&
+          Math.hypot(x - survey.lookout[0], s - survey.lookout[1]) < 16) ||
+        piers.some((path) =>
+          path.slice(1).some(([b, t], k) => {
+            const [a, u] = path[k],
+              dx = b - a,
+              ds = t - u
+            const h = Math.min(
+              1,
+              Math.max(
+                0,
+                ((x - a) * dx + (s - u) * ds) / (dx * dx + ds * ds || 1),
+              ),
+            )
+            return Math.hypot(x - a - dx * h, s - u - ds * h) < 3.1
+          }),
+        )
+      )
+        copse.splice(i, 1)
+    }
+  }
   return { homes, copse, pleins, lanes, fields, ponds, plans, shops, piers }
 }
 

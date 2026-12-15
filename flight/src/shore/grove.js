@@ -128,7 +128,7 @@ function materials(maps, aa) {
   }
   return { bark, green }
 }
-function surface() {
+export function surface() {
   const xyz = [],
     uv = [],
     rgb = [],
@@ -451,13 +451,14 @@ export function grove(maps, aa) {
 // Planting strips are batched by neighbourhood, not by individual flower.
 export function borders(parent, green) {
   const groups = new Map()
-  function plant([x, y, s], u, v, width, flower, r, box) {
+  function plant([x, y, s], u, v, width, flower, r, box, frost = false) {
     const k = Math.floor(x / 68) * 1024 + Math.floor(s / 68)
     if (!groups.has(k)) groups.set(k, surface())
     const batch = groups.get(k)
     const grass = box === 'grass'
     const m = Math.ceil(width * (grass ? 14 : box ? 9 : 7))
     const tone = new T.Color(foliage[Math.floor(r(0, foliage.length))])
+    if (frost) tone.lerp(new T.Color(0xc9daea), 0.74)
     for (let j = 0; j < m; j++) {
       const d = width * ((j + r()) / m - 0.5)
       const start = new V(x + d * u, y, -s - d * v)

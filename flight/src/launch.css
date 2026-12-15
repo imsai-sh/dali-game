@@ -1,0 +1,230 @@
+/* Paint this while the game code and district stream in. */
+html,
+body {
+  margin: 0;
+  background: #4aa5fa;
+}
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(#167dec, #75d7ff);
+  color: #fff;
+  transition: opacity 0.46s ease;
+  user-select: none;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
+}
+#loading::before {
+  position: absolute;
+  content: '';
+  inset: 0;
+  background: url('/first-flight.webp') 50% 30% / cover no-repeat;
+  z-index: -1;
+}
+#loading.done {
+  opacity: 0;
+  pointer-events: none;
+}
+#departure {
+  position: absolute;
+  width: min(38vw, 78dvh);
+  left: 25%;
+  top: 37%;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+#departure h1 {
+  margin: 0;
+  line-height: 0;
+  font-size: 0;
+}
+#departure img {
+  width: 100%;
+  transform: rotate(-3deg);
+  filter: drop-shadow(0 5px 4px #14459433);
+}
+#boarding {
+  margin: min(2.4vw, 5dvh) auto 0;
+  width: 70%;
+  text-align: left;
+}
+#trail {
+  position: relative;
+  height: clamp(9px, 1vw, 15px);
+  border-radius: 1em;
+  padding: 2px;
+  box-sizing: border-box;
+  background: #2462b7be;
+  box-shadow:
+    0 0 0 2px #f5fbff,
+    0 3px 0 2px #23559dc9;
+}
+#trail i {
+  position: relative;
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: repeating-linear-gradient(
+    -55deg,
+    #ffe167 0 10px,
+    #ffd04c 10px 17px
+  );
+  transition: width 0.3s ease-out;
+}
+#trail svg {
+  position: absolute;
+  width: clamp(26px, 2.9vw, 48px);
+  height: auto;
+  top: 50%;
+  right: 0;
+  transform: translate(50%, -52%) rotate(13deg);
+  filter: drop-shadow(0 2px 1px #244d9c80);
+}
+#boarding footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: clamp(12px, 1.1vw, 22px);
+  font-size: clamp(13px, 1.22vw, 21px);
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  text-shadow:
+    0 2px 1px #235199,
+    0 0 5px #1a559eb0;
+}
+#boarding p {
+  margin: 0;
+}
+#boarding output {
+  font-variant-numeric: tabular-nums;
+  font-family: ui-rounded, system-ui, sans-serif;
+}
+#boarding button {
+  display: block;
+  margin: 1em auto;
+  color: #203f7f;
+  background: #fff9e5;
+  padding: 0.48em 1.2em;
+  border-radius: 30px;
+  box-shadow: 0 3px 0 #24558f;
+}
+#boarding button[hidden],
+#loading.failed :is(#trail, output) {
+  display: none;
+}
+#loading.failed p {
+  margin: auto;
+  text-align: center;
+}
+#loading .glint {
+  position: absolute;
+  left: 55%;
+  top: 11%;
+  width: min(3.3vw, 48px);
+  aspect-ratio: 1;
+  background: #fff4bc;
+  clip-path: polygon(
+    50% 0,
+    59% 41%,
+    100% 50%,
+    59% 59%,
+    50% 100%,
+    41% 59%,
+    0 50%,
+    41% 41%
+  );
+  opacity: 0;
+}
+#loading .glint:nth-of-type(2) {
+  left: 83%;
+  top: 51%;
+  animation-delay: -0.9s;
+}
+#loading .glint:nth-of-type(3) {
+  left: 17%;
+  top: 80%;
+  animation-delay: -1.7s;
+}
+@media (max-aspect-ratio: 3/2) {
+  #loading::before {
+    background-position: 62% 36%;
+  }
+  #departure {
+    width: 40vw;
+    left: 23%;
+  }
+  #boarding {
+    width: 82%;
+  }
+}
+@media (max-aspect-ratio: 11/10) {
+  #loading::before {
+    background-position: 69% 0;
+  }
+  #departure {
+    top: 78%;
+    width: min(75vw, 55dvh);
+    left: 50%;
+  }
+  #boarding {
+    width: 88%;
+  }
+  #boarding footer {
+    text-shadow:
+      0 1px 2px #003377,
+      0 0 7px #174586,
+      0 0 12px #143759;
+  }
+}
+@media (min-aspect-ratio: 21/10) {
+  #loading::before {
+    background-position: 50% 24%;
+  }
+  #departure {
+    top: 42%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #loading .glint {
+    animation: glint 2.6s ease-in-out infinite;
+  }
+  #departure img {
+    animation: float-title 3.9s ease-in-out infinite;
+  }
+  #trail svg {
+    animation: plane 1.55s ease-in-out infinite alternate;
+  }
+}
+@keyframes glint {
+  0%,
+  55%,
+  100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-20deg);
+  }
+  76% {
+    opacity: 1;
+    transform: scale(1) rotate(15deg);
+  }
+}
+@keyframes float-title {
+  50% {
+    transform: translateY(-5%) rotate(-1.8deg);
+  }
+}
+@keyframes plane {
+  to {
+    transform: translate(50%, -62%) rotate(24deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loading,
+  #trail i {
+    transition: none;
+  }
+}

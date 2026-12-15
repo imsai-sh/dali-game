@@ -1,13 +1,21 @@
+import { bridgeAxes } from './landscape'
+import { gateNames } from './gates'
+import { wetlands, beach } from './reeds'
+import { landingArea } from './landing'
+import { cypresses } from './cypress'
+import { lakeSurface } from './water'
 import { resident } from '../actors/resident'
 import { grove, roadside, benches, borders } from './grove'
-import { character } from './style'
+import { rgb as detailColor } from './detail'
+import { addModels } from './models'
+import { character, placeSeed } from './style'
 import { dwellings } from './dwelling'
 // Street shaders and modeling vocabulary adapted from the supplied 雨过天青 study.
 // See public/world/promenade/credits.txt for model and terrain attribution.
 import { neighborhood } from './quarter'
 import { Physics, nearPedestrian } from './physics'
 import { printLandscape } from './panorama'
-import { room } from './rooms'
+import { displayBay, entrance, room } from './rooms'
 import { lots } from './lots'
 import { stream as randomStream } from './route'
 import * as T from 'three'
@@ -20,6 +28,8 @@ export function createStreet(
   data,
   skyMap,
   surfaces,
+  assets,
+  range,
 ) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(36, 1, 0.048, 36500)
@@ -27,6 +37,10 @@ export function createStreet(
   const V = T.Vector3,
     C = T.Color
   const { bend, shore, min, max } = route
+  const city = route.config.city
+  const landscape = city?.ground && route.worldData
+  const trail = city?.setting === 'marsh' || city?.setting === 'summit'
+  addModels(scene, route, assets)
   const physics = new Physics(route)
   const { shops, ...blocks } = lots(route, district)
   const touch =
@@ -38,10 +52,14 @@ export function createStreet(
   const solid = [],
     vehicles = [],
     walkers = []
+  let shopSide = 1
   function obstacle(x, s, w, d = w, height = 1) {
+    x *= shopSide
+    s *= shopSide
     solid.push({ x, s, w, d, group, collider: physics.box(x, s, w, d, height) })
   }
-  let seed = 31
+  // Preserve the prop sequence previously advanced by the legacy DEM pass.
+  let seed = landscape ? 31 : 195849951
   function rand(a = 0, b = 1) {
     seed = (seed * 16807) % 2147483647
     return a + ((b - a) * seed) / 2147483647
@@ -69,7 +87,8 @@ export function createStreet(
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
   scene.add(sun, sun.target, new T.HemisphereLight(0xd0e5ff, 0xffdabc, 1.7))
-  scene.fog = new T.FogExp2(0xc2e6ff, 0.0094)
+  const haze = [0x91adc2, 0xc69985, 0x536a91]
+  scene.fog = new T.FogExp2(haze[0], 0.0094)
   const clock = { value: 0 },
     mirror = new T.PerspectiveCamera(),
     refl = new T.WebGLRenderTarget(touch ? 544 : 896, touch ? 320 : 504),
@@ -188,11 +207,11 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
      : ''
  }
  ${
-   kind == 'stone' || kind == 'road'
+   kind == 'stone' || kind == 'road' || kind === 'flagstone'
      ? `
  vec3 grit=texture2D(paving,P.xz*.281).rgb-.5;
  float grainRoad=${kind === 'road' ? 'grit.r' : 'grit.g'};
- outgoingLight*=clamp(1.+1.21*grainRoad+.53*grit.b,.52,1.52);
+ outgoingLight*=clamp(1.+1.48*grainRoad+.62*grit.b,.52,1.52);
  float pool=fbm(P.xz*vec2(1.8,.77))*.65+fbm(P.xz*vec2(4.,12.))*.35;
  float line=abs(fract(P.z*.34)-.5);
  float patches=fbm(P.xz*vec2(.6,.31));
@@ -207,12 +226,37 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
  `
      : ''
  }
+ ${
+   kind === 'flagstone'
+     ? `
+ vec2 slabs=vec2(P.x*1.16,P.z*1.88);
+ slabs.x+=.5*mod(floor(slabs.y),2.);
+ vec2 joint=abs(fract(slabs)-.5);
+ float aa=clamp(length(fwidth(P.xz)),.003,.16);
+ float border=smoothstep(.485-aa,.485+aa,max(joint.x,joint.y))*(1.-smoothstep(.03,.14,aa));
+ outgoingLight*=.91+.205*hash21(floor(slabs))-.43*border;
+ `
+     : ''
+ }
  vec4 q=uMirror*vec4(P,1.);vec2 uv=q.xy/q.w*.5+.5;
  uv+=vec2(.004*(pool-.5),.125*(pool-.5)+.01*(bits-.5));
  vec3 reflected=texture2D(uReflection,clamp(uv,.002,.998)).rgb;
  float wet=smoothstep(.43,.58,pool*.65+patches*.35);
- outgoingLight=mix(outgoingLight,reflected,(.05+wet*.40)*(1.-smoothstep(14.,31.,cameraPosition.y))*${kind == 'road' ? '1.' : '.52'});
- outgoingLight+=vec3(1.,.93,.75)*smoothstep(.71,.79,pool)*shade*.35;
+ outgoingLight=mix(outgoingLight,reflected,(.022+wet*.31)*(1.-smoothstep(14.,31.,cameraPosition.y))*${kind == 'road' ? '1.' : '.52'});
+ outgoingLight+=vec3(1.,.93,.75)*smoothstep(.71,.79,pool)*shade*.15;
+ `
+     : ''
+ }
+ ${
+   kind === 'display'
+     ? `
+ vec3 eye=normalize(vViewPosition);
+ vec3 ray=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+ float grazing=1.-abs(dot(normal,eye));
+ float leaves=fbm(ray.xz*10.+ray.y*4.);
+ float sky=smoothstep(.035,.19,ray.y+.42*(leaves-.52));
+ outgoingLight=mix(vec3(.057,.105,.096)*(.64+leaves),vec3(.40,.62,.75),sky);
+ diffuseColor.a=.19+.42*grazing*grazing;
  `
      : ''
  }
@@ -224,8 +268,13 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
   }
   const blockMat = ink(),
     roomMat = ink('room'),
+    displayMat = ink('display', {
+      transparent: true,
+      depthWrite: false,
+      forceSinglePass: true,
+    }),
     stoneMat = ink('stone'),
-    roadMat = ink('road'),
+    roadMat = ink(city && city.width < 12 ? 'flagstone' : 'road'),
     vehicleMat = ink('car')
   function mesh(g, m, parent = group, cast = true) {
     const o = new T.Mesh(g, m)
@@ -238,6 +287,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     boxGeo = new T.BoxGeometry(),
     sphereGeo = new T.SphereGeometry(1, 10, 7),
     rockGeo = new T.DodecahedronGeometry(1),
+    pebble = new T.IcosahedronGeometry(1, 1),
     cylGeo = new T.CylinderGeometry(1, 1, 1, 9),
     taper = new T.CylinderGeometry(0.63, 1, 1, 8)
   let interior = false
@@ -365,7 +415,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
  float horizon=1.-smoothstep(.0,.52,r.y);
  if(day>1.5)tint=tint*vec3(.13,.19,.39)+vec3(.16,.065,.087)*horizon;
  else if(day>.5)tint=tint*vec3(1.,.68,.63)+vec3(.49,.164,.046)*horizon;
- gl_FragColor=vec4(tint,1.);
+ gl_FragColor=vec4(mix(tint,vec3(.57,.74,.88),day<.5?.15:.015),1.);
  #include <colorspace_fragment>
  }`,
     }),
@@ -373,164 +423,32 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     false,
   )
   sky.renderOrder = -10
-  function mountains() {
-    const { p, w, h } = catalog.dem,
-      dem = new Int16Array(data.buffer, p, w * h)
-    const pos = [],
-      colors = [],
-      idx = [],
-      a = route.heading
-    const terrain = new T.BufferGeometry()
-    const col = new C(),
-      mist = new C(0xb2d8ff),
-      shade = new C(0x24599c),
-      grass = new C(0x79ac98)
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) {
-        const k = j * w + i,
-          e = i - 41,
-          n = 125 - j,
-          H = dem[k],
-          r = Math.hypot(e, n)
-        const x = e * Math.cos(a) - n * Math.sin(a),
-          z = -e * Math.sin(a) - n * Math.cos(a)
-        pos.push(x * 2.9, ((H - 4) * 2.9) / 68.8 - 1.15, z * 2.9)
-        const s =
-          (H - (dem[k - w + 1] || H)) * 0.013 + (H - (dem[k + 1] || H)) * 0.007
-        const L = clamp(0.39 + s + rand(-0.1, 0.1), 0, 1)
-        col
-          .copy(shade)
-          .lerp(grass, L * 0.86)
-          .multiplyScalar(0.52 + 0.75 * L + Math.sin(k * 705.3) * 0.105)
-        col.lerp(mist, clamp((r - 48) / 425, 0.02, 0.82) * 0.86)
-        colors.push(col.r, col.g, col.b)
-        if (
-          i &&
-          j &&
-          r > 42 &&
-          x < Math.max(25, -z * 2.6 + 40) &&
-          Math.max(H, dem[k - 1], dem[k - w], dem[k - w - 1]) > 1
-        )
-          idx.push(k - w - 1, k - 1, k, k - w - 1, k, k - w)
-      }
-    terrain.setIndex(idx)
-    terrain.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-    terrain.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-    const relief = new T.MeshBasicMaterial({
-      vertexColors: true,
-      side: T.DoubleSide,
-      fog: false,
-    })
-    relief.onBeforeCompile = (S) => {
-      S.vertexShader =
-        'varying vec3 vTerrain;\n' +
-        S.vertexShader.replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\n vTerrain=position;',
-        )
-      S.fragmentShader =
-        'varying vec3 vTerrain;\n' +
-        noise +
-        S.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
-    vec2 xy=vec2(atan(vTerrain.x,-vTerrain.z)*385.,vTerrain.y*1.7+vTerrain.z*.017);
-    float n=fbm(xy*.31);float pat=n2(xy*1.2);
-    outgoingLight*=.79+n*.29+pat*.13;
-    outgoingLight+=vec3(.022,.048,.024)*smoothstep(.49,.56,n);
-    float shore=1.-smoothstep(-.72,.55,vTerrain.y);
-    float town=step(.58,hash21(floor(xy*vec2(1.6,1.))))*smoothstep(.42,.6,fbm(xy*.09));
-    outgoingLight=mix(outgoingLight,vec3(.76,.86,.95),.78*shore*town);
-    #include <opaque_fragment>
-  `,
-        )
-    }
-    const o = mesh(terrain, relief, scene, false)
-    return o
-  }
-  const hills = mountains()
-  hills.scale.setScalar(12)
+  scene.add(range)
   sky.scale.setScalar(18)
-  const samples = new Uint8Array(4096 * 4)
-  for (let i = 0; i < 4096; i++) {
-    const v = Math.round(clamp(shore(i * 0.5 - 1024) + 256, 0, 511.99) * 128)
-    samples[i * 4] = v >> 8
-    samples[i * 4 + 1] = v & 255
-    samples[i * 4 + 3] = 255
+  const water =
+    city && !landscape
+      ? { strength: { value: 0 }, dispose() {} }
+      : lakeSurface(
+          route,
+          noise,
+          refl.texture,
+          reflect,
+          clock,
+          sky.material.uniforms.day,
+        )
+  if (!city || landscape) {
+    const lake = mesh(
+      city?.setting === 'summit'
+        ? new T.PlaneGeometry(383, 383)
+        : new T.PlaneGeometry(49000, 49000),
+      water.material,
+      scene,
+      false,
+    )
+    lake.rotation.x = -pi / 2
+    lake.position.set(0, landscape ? -0.16 : -route.config.deck, 0)
+    hide.push(lake)
   }
-  const coastMap = new T.DataTexture(samples, 4096, 1)
-  coastMap.minFilter = coastMap.magFilter = T.LinearFilter
-  coastMap.needsUpdate = true
-  const lake = mesh(
-    new T.PlaneGeometry(49000, 49000),
-    new T.ShaderMaterial({
-      uniforms: {
-        coast: { value: coastMap },
-        uMirror: reflect,
-        uReflection: { value: refl.texture },
-        uTime: clock,
-      },
-      vertexShader: `varying vec3 P;void main(){P=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
-      fragmentShader: `uniform sampler2D coast;varying vec3 P;uniform mat4 uMirror;uniform sampler2D uReflection;uniform float uTime;
- ${noise}
- void main(){
- vec3 eye=P-cameraPosition;float d=length(eye);float t=uTime*.46;
- vec2 uv=vec2(P.x,P.z)*vec2(1.46,3.65);
- float side=abs(normalize(P.xz-cameraPosition.xz).x);
- uv+=vec2(.14*sin(P.z*1.8),.27*sin(P.x*1.64));
- vec2 w=vec2(n2(uv*.34+t*.32),n2(uv*.67-t*.2));
- float wave=fbm(uv+w*1.4+vec2(t,t*.25)); float ridge=n2(uv*2.+w*2.7-vec2(t,.4*t));
- float far=smoothstep(12.,120.,d);
- float value=mix(wave*.74+ridge*.26,n2(uv*.15+w*.6+t*.17),far*.78);
- float fade=smoothstep(34.,114.,d);
- value=mix(value,.52,.32*fade);
- vec3 water=mix(vec3(.016,.43,.54),vec3(.027,.302,.67),smoothstep(7.,41.,d));
- water*=.62+value*.54+.23*smoothstep(.50,.53,value);
- water+=vec3(.07,.22,.20)*smoothstep(.61,.65,value);
- vec4 rp=uMirror*vec4(P.x,0.,P.z,1.);vec2 st=rp.xy/rp.w*.5+.5;
- st+=vec2(.05*(w.x-.5),.1*(wave-.5)+.03*(ridge-.5));
- vec3 ref=texture2D(uReflection,clamp(st,.002,.998)).rgb;
- water=mix(water,ref,.18+far*.18);
- float glint=wave*.64+ridge*.36;
- float edge=clamp(fwidth(glint)*.62,.031,.145);
- float spar=smoothstep(.729-edge+.037*side,.75+edge+.037*side,glint);
- water+=vec3(1.55,1.47,1.25)*spar*(1.-far)*(1.-.84*fade)*(1.-.22*side);
- float bank=smoothstep(40.,500.,d);
- water=mix(water,vec3(.4,.74,.93),bank*.62);
- float high=smoothstep(4.,42.,abs(cameraPosition.y));
- if(high>.001){
-  vec2 coastCode=texture2D(coast,vec2((1024.-P.z+.25)/2048.,.5)).rg;
-  float boundary=dot(coastCode,vec2(510.,1.9921875))-256.;
-  float swirl=fbm(P.xz*.041+vec2(t*.011,.0))-.5;
-  float shallow=max(0.,boundary-P.x);
-  float shelf=shallow+swirl*min(75.,shallow*1.6);
-  float patches=fbm(P.xz*.013);
-  vec3 blue=mix(vec3(.023,.637,.573),vec3(.008,.36,.589),smoothstep(3.,71.,shelf));
-  blue=mix(blue,vec3(.013,.174,.423),smoothstep(35.,221.,shelf));
-  blue=mix(blue,vec3(.372,.859,.675),.83*(1.-smoothstep(.35,9.,shelf)));
-  blue*=.787+.362*patches+.31*swirl;
-  float chop=fbm(P.xz*vec2(.48,1.53)+vec2(t*.17,t*.12));
-  float wisps=fbm(P.xz*vec2(.076,.12)+vec2(.025*t,.06*t));
-  float white=smoothstep(.654,.78,chop*.71+.29*wisps);
-  float micro=1.-smoothstep(105.,580.,d);
-  float bands=smoothstep(.548,.704,wisps)*smoothstep(.46,.67,chop);
-  blue+=vec3(.58,.77,.85)*micro*(white*.8+bands*.33+.057*(chop-.45));
-  blue=mix(blue,vec3(.872,.993,.935),.7*(1.-smoothstep(.6,1.7,shelf))*(.69+.24*sin(t*1.31+P.z*.67)));
-  float sunWake=pow(max(.0,1.-abs((P.x+P.z*.54+58.)/96.)),3.);
-  blue+=vec3(.89,.88,.78)*sunWake*(.061+1.24*white+.31*bands)*micro;
-  blue=mix(blue,vec3(.49,.749,.94),smoothstep(360.,3400.,d)*.83);
-  water=mix(water,blue,high);
- }
- gl_FragColor=vec4(water,1.);
- #include <colorspace_fragment>
- }`,
-    }),
-    scene,
-    false,
-  )
-  lake.rotation.x = -pi / 2
-  lake.position.set(0, -0.83, 0)
-  hide.push(lake)
   // Coordinates use x across the road, s increasing towards the next bend.
   const yaw = (s) => Math.atan((bend(s - 1) - bend(s + 1)) * 0.5)
   const sand = [0xe3cbb1, 0xd4c3ac, 0xe5d3bd, 0xd7c8b9, 0xbdbbc0, 0xeddbbf],
@@ -555,7 +473,34 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
           0,
           a,
         )
+        const timber =
+          side < 0 &&
+          route.survey?.quiet(s) &&
+          route.config.waterfront.surfaces[1] === 'wood'
+        if (timber) {
+          for (let k = 0; k < 5; k++) {
+            const t = s - 0.4 + k * 0.2
+            box(
+              [
+                0x936f54, 0x977659, 0xac8664, 0x95775c, 0x957355, 0x917159,
+                0x96755a,
+              ][Math.abs(5 * s + k) % 7],
+              bend(t) - 4,
+              0.093,
+              -t,
+              2.38,
+              0.04,
+              0.196,
+              0,
+              0,
+            )
+          }
+        }
         for (let j = 0; j < (side == 1 ? 4 : 3); j++) {
+          if (timber) {
+            pick(sand)
+            continue
+          }
           const z = s + (j % 2) * 0.38,
             width = span / (side == 1 ? 4 : 3)
           box(
@@ -608,7 +553,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
           0,
           a,
         )
-      if ((s > 0 || s < 0) && s % 4 === 0)
+      if (!route.survey?.quiet(s) && s !== 0 && s % 4 === 0)
         box(0xfff3ca, x, 0.005, -s, 0.082, 0.009, 1.45, 0, a)
       if (Math.abs(s) < 90)
         for (let j = 0; j < 5; j++) {
@@ -631,7 +576,107 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     laying = false
   }
 
-  lane(min - 14, max + 15)
+  if (city) {
+    laying = true
+    for (let s = min - 10; s < max + 11; s++) {
+      const a = yaw(s),
+        len = 1 / Math.cos(a)
+      box(
+        route.config.detail?.paving
+          ? detailColor(route.config.detail.paving)
+          : 0xa39f99,
+        bend(s),
+        -0.048,
+        -s,
+        city.width,
+        0.144,
+        len,
+        0,
+        a,
+        0,
+        roadMat,
+      )
+      if (trail) {
+        for (let j = 0; j < 4; j++)
+          box(
+            0x554436,
+            bend(s + j / 4),
+            0.025,
+            -s - j / 4,
+            city.width,
+            0.005,
+            0.014,
+            0,
+            a,
+          )
+        continue
+      }
+      if (city.width >= 12 && city.setting && (s + 8000) % 8 < 4)
+        box(0xe8d9b0, bend(s), 0.027, -s, 0.114, 0.009, len, 0, a)
+      for (const side of [-1, 1]) {
+        box(
+          0x747474,
+          bend(s) + side * (city.width / 2 - 0.71),
+          0.014,
+          -s,
+          0.16,
+          0.027,
+          len,
+          0,
+          a,
+        )
+        box(
+          0xbeb8aa,
+          bend(s) + side * (city.width / 2 + 0.42),
+          -0.047,
+          -s,
+          0.84,
+          0.136,
+          len,
+          0,
+          a,
+          0,
+          stoneMat,
+        )
+      }
+    }
+    laying = false
+    gateNames(blocks.gates, tex, mesh)
+    // Readable from both approaches. Do not add inferred labels to the guide.
+    const blade = (label, x, s, y, angle) => {
+      const map = tex(512, 124, (c, w, h) => {
+        c.fillStyle = '#20464c'
+        c.fillRect(0, 0, w, h)
+        c.strokeStyle = '#d9c796'
+        c.lineWidth = 4
+        c.strokeRect(6, 6, w - 12, h - 12)
+        c.fillStyle = '#ffffed'
+        c.textAlign = 'center'
+        c.textBaseline = 'middle'
+        c.font = 'bold 78px "Kaiti SC",serif'
+        c.fillText(label, w * 0.5, h * 0.55, w - 75)
+      })
+      const material = new T.MeshBasicMaterial({ map })
+      box(0x524134, x, y, -s, 1.79, 0.464, 0.081, 0, angle)
+      for (const side of [1, -1]) {
+        const o = mesh(new T.PlaneGeometry(1.745, 0.421), material)
+        o.rotation.y = angle + (side === 1 ? 0 : pi)
+        o.position.set(
+          x + Math.sin(angle) * 0.044 * side,
+          y,
+          -s + Math.cos(angle) * 0.044 * side,
+        )
+      }
+    }
+    for (const { name, x, s } of blocks.junctions) {
+      put(cylGeo, 0x423935, x, 1.62, -s, 0.066, 3.24, 0.066)
+      put(cylGeo, 0x635750, x, 0.277, -s, 0.132, 0.51, 0.132)
+      put(cylGeo, 0xc49d58, x, 3.24, -s, 0.088, 0.067, 0.088)
+      physics.box(x, s, 0.11, 0.11, 3.25)
+      blade(name, x - 0.39, s, 2.96, 0)
+      blade(city.avenue, x, s - 0.39, 2.46, pi / 2)
+    }
+  } else lane(min - 14, max + 15)
   function boat(x, s, a, scale, tied = true) {
     let p = (u, y, z) => [
       x + scale * (u * Math.cos(a) + z * Math.sin(a)),
@@ -872,9 +917,11 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
         )
     } else box(dark, x + 0.07, y, z, 0.13, h + 0.06, w + 0.09)
   }
-  function parasol(x, s, r) {
-    obstacle(x, s, 0.63, 0.65, 2.45)
-    for (let j of [-1, 1]) obstacle(x, s + 0.93 * j, 0.26, 0.26)
+  function parasol(x, s, r, cloth, table = true) {
+    if (table) {
+      obstacle(x, s, 0.63, 0.65, 2.45)
+      for (let j of [-1, 1]) obstacle(x, s + 0.93 * j, 0.26, 0.26)
+    }
     const y = 2.38,
       z = -s
     rod(0x966041, [x, 0.1, z], [x, y + 0.5, z], 0.041)
@@ -903,7 +950,9 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
         'color',
         new T.Float32BufferAttribute(
           Array(9)
-            .fill(new C(i % 2 ? 0xffedc8 : 0xffdeb0).toArray())
+            .fill(
+              new C(cloth?.[i % 2] ?? (i % 2 ? 0xffedc8 : 0xffdeb0)).toArray(),
+            )
             .flat(),
           3,
         ),
@@ -913,6 +962,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
       rod(wood, [x, y + 0.52, z], p(a), 0.014)
     }
     bulb(wood, x, y + 0.57, z, 0.085, 0.08, 0.085)
+    if (!table) return
     put(cylGeo, lightWood, x, 0.84, z, 0.67, 0.092, 0.67)
     put(cylGeo, 0x6d4e3c, x + 0.25, 0.959, z + 0.27, 0.061, 0.156, 0.061)
     bulb(0x6b9248, x + 0.25, 1.056, z + 0.27, 0.115, 0.105, 0.11)
@@ -934,21 +984,159 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
         map: tex(640, 352, (c, w, h) => printLandscape(c, w, h, i)),
       }),
   )
+  function shopAwning(f, x, z, W, side) {
+    const mid = z + side * W * 0.299
+    const len = W * 0.318
+    box(f.cloth, x - 0.823, 2.75, mid, 1.27, 0.058, len, 0, 0, 0.248)
+    box(f.cloth, x - 1.424, 2.528, mid, 0.054, 0.173, len)
+    box(f.frames, x - 1.396, 2.447, mid, 0.053, 0.029, len)
+    for (const end of [-1, 1]) {
+      const at = mid + end * (len / 2 - 0.089)
+      rod(f.frames, [x - 1.412, 2.548, at], [x - 0.261, 2.187, at], 0.021)
+    }
+  }
+  function shopfront(lot) {
+    const { x, s, facade: f, width: W, label, i } = lot
+    const z = -s
+    const name = route.config.shopNames?.[i] || label
+    // Flush lettering over the existing opening, facing the lake.
+    const map = tex(640, 128, (ctx, w, h) => {
+      ctx.fillStyle = ['#283637', '#fff9e9', '#f5ecdc'][f.sign]
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = '500 72px "Songti SC", "STSong", serif'
+      const letters = [...name],
+        advance = Math.min(100, (w - 32) / letters.length)
+      letters.forEach((t, j) =>
+        ctx.fillText(t, w / 2 + (j - (letters.length - 1) / 2) * advance, 67),
+      )
+    })
+    const m = new T.MeshBasicMaterial({
+      map,
+      alphaTest: 0.35,
+      side: T.DoubleSide,
+    })
+    const sign = mesh(
+      new T.PlaneGeometry(2.74 * Math.hypot(1, skew), 0.548),
+      m,
+      group,
+      false,
+    )
+    sign.position.set(x - 0.372, 3.08, z)
+    sign.rotation.y = -pi / 2 + Math.atan(skew)
+    box(
+      [f.plaster, 0x374649, 0x735742][f.sign],
+      x - 0.278,
+      3.08,
+      z,
+      0.16,
+      0.598,
+      2.89,
+    )
+    for (const side of [-1, 1]) {
+      const t = z + side * (W * 0.5 - 0.56)
+      box(f.frames, x - 0.26, 2.29, t, 0.112, 0.34, 0.105)
+      box(0xffebb8, x - 0.324, 2.29, t, 0.046, 0.236, 0.081)
+      if (f.awning) shopAwning(f, x, z, W, side)
+    }
+    // A few clay pots behind the rail, clear of the centre landing.
+    for (const [j, y] of f.balconies.entries()) {
+      const side = (lot.seed + j) % 2 ? 1 : -1
+      if (f.family !== 'loggia') continue
+      for (const [k, height] of [0.51, 0.32].entries()) {
+        const t = z + side * (f.balconyWidth / 2 - 0.46 - 0.54 * k)
+        const u = x - 0.56
+        const radius = height * 0.535
+        put(
+          taper,
+          k ? 0xab7149 : f.stone,
+          u,
+          y + height * 0.5,
+          t,
+          radius,
+          height,
+          radius,
+          0,
+          0,
+          pi,
+        )
+        put(
+          cylGeo,
+          k ? 0x77492e : f.frames,
+          u,
+          y + height - 0.014,
+          t,
+          radius * 1.048,
+          0.045,
+          radius * 1.048,
+        )
+        for (let n = 0; n < 13; n++) {
+          const dx = rand(-0.21, 0.21),
+            dz = rand(-0.23, 0.23)
+          const top = y + height + rand(0.24, 0.86) * (k ? 0.53 : 1)
+          rod(0x5f7740, [u, y + height, t], [u + dx, top, t + dz], 0.011)
+          foliage(u + dx, top, t + dz, rand(0.33, 0.58), pick(greens))
+        }
+      }
+    }
+    if (f.flowers) {
+      const t = z + (lot.seed % 2 ? 1 : -1) * W * 0.328
+      const y = 3.79 + 3.09 * (lot.floors - 2)
+      const u = x - (f.family === 'loggia' ? 1.14 : 0.34)
+      box(f.stone, u, y, t, 0.298, 0.297, 1.59)
+      box(0x584138, u, y + 0.155, t, 0.235, 0.037, 1.5)
+      cascade(u - 0.019, y + 0.407, t, 0.67, 0.63)
+    }
+    if (f.planter && f.roof === 'terrace') {
+      for (const sign of [-1, 1]) {
+        const t = z + sign * (W * 0.5 - 0.72)
+        put(
+          taper,
+          f.stone,
+          x + 0.64,
+          lot.h + 0.416,
+          t,
+          0.382,
+          0.818,
+          0.38,
+          0,
+          0,
+          pi,
+        )
+        for (let i = 0; i < 14; i++) {
+          const c = i * 2.39996
+          foliage(
+            x + 0.64 + 0.23 * Math.sin(c),
+            lot.h + 1.01 + rand(-0.14, 0.39),
+            t + 0.25 * Math.cos(c),
+            rand(0.39, 0.83),
+            pick(greens),
+          )
+        }
+      }
+    }
+  }
   function home(lot) {
-    const { i: index, s, width: length, floors, label, depth } = lot
+    const { i: index, s, width: length, floors, depth } = lot
     const z = -s,
       x = lot.x,
       h = 3.75 + 3.09 * (floors - 1),
       W = length
     origin = z
-    skew = -Math.tan(route.yaw(s))
+    skew = lot.skew
     shopScale = depth / 8.7
     frontX = x
 
-    const style = character(lot.seed, true),
+    const style = character(
+        lot.seed,
+        true,
+        false,
+        route.config.detail?.finishes,
+      ),
       timber = style.beam,
-      wall = style.lime
-    box(wall, x + 4.35, (h + 2.9) / 2, z, 8.7, h - 3.34, W - 0.09)
+      wall = lot.facade?.plaster ?? style.lime
+    if (!lot.facade)
+      box(wall, x + 4.35, (h + 2.9) / 2, z, 8.7, h - 3.34, W - 0.09)
     // Open bays. Furniture is arranged along the walls, with a continuous
     // line of sight from the courtyard to the lake.
     const ink = [0x635962, 0x50606b, 0xaf6041, 0xb98354, 0x64807a, 0xd7b47d]
@@ -965,7 +1153,24 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
       const full = (col) =>
         box(col, a, (top + bottom) / 2, b, w, top - bottom, d)
       if (kind === 'wall') {
-        if (u === 0) {
+        if (u === 0 && lot.facade) {
+          const { start, end, bottom, top, depth } = displayBay(d)
+          const centre = b + Math.sign(b - z) * (start + end - d) * 0.5
+          put(
+            leafPlane,
+            0xffffff,
+            a - depth,
+            (bottom + top) * 0.5,
+            centre,
+            end - start,
+            top - bottom,
+            1,
+            0,
+            -Math.PI / 2,
+            0,
+            displayMat,
+          )
+        } else if (u === 0) {
           box(wall, a + 0.08, 1.59, b, 0.13, 3.17, d)
           // Latticed panel faces the room, leaving the original exterior glazing clear.
           box(timber, a + 0.18, 1.52, b, 0.09, 2.95, d)
@@ -986,8 +1191,17 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
               0.72,
             )
         } else full(wall)
-        box(0x7d5945, a, 0.31, b, w + 0.03, 0.43, d + 0.03)
-        if (u !== 0) {
+        if (!lot.facade || u !== 0)
+          box(
+            lot.facade?.stone ?? 0x7d5945,
+            a,
+            0.31,
+            b,
+            w + 0.03,
+            0.43,
+            d + 0.03,
+          )
+        if (u !== 0 && !lot.facade) {
           box(wood, a, 1.01, b, w + 0.074, 0.085, d + 0.074)
           for (let j = -3; j <= 3; j++) {
             if (d > w)
@@ -1022,6 +1236,40 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
         for (let j = 0; j < 5; j++) {
           const y = 0.27 + 0.45 * j
           box(lightWood, a, y, b + 0.035, w + 0.08, 0.055, d + 0.08)
+          if (city && index % 3 !== 1) {
+            const pots = [0xa3532f, 0xe3ce9e, 0x658486, 0x627981, 0xc17e48]
+            const color = pots[(j + index) % pots.length],
+              back = b + Math.sign(z - b) * 0.29
+            for (let k = -7; k <= 7; k++) {
+              const mid = a + k * 0.402
+              const size = grain(0.084, 0.149)
+              if (index % 3 === 2) {
+                for (let n = 0; n < 3; n++)
+                  box(
+                    ink[(k + 11 + n + j) % ink.length],
+                    mid,
+                    y + 0.076 + n * 0.102,
+                    back,
+                    0.364,
+                    0.093,
+                    0.23,
+                  )
+              } else {
+                put(taper, color, mid, y + 0.176, back, size, 0.274, size)
+                put(
+                  cylGeo,
+                  0x895331,
+                  mid,
+                  y + 0.335,
+                  back,
+                  size * 0.79,
+                  0.047,
+                  size * 0.79,
+                )
+              }
+            }
+            continue
+          }
           for (let k = 0; k < 27; k++) {
             const height = grain(0.18, 0.39)
             box(
@@ -1112,7 +1360,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
             0,
             pi,
           )
-      } else full(timber)
+      } else full(lot.facade?.frames ?? timber)
     }
     for (let dx of lot.arcade ? [4.35] : [1, 3.16, 5.45, 7.69]) {
       box(wood, x + dx, 3.02, z, 0.19, 0.202, W)
@@ -1128,6 +1376,126 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
       }
     }
     interior = false
+    if (city) {
+      if (lot.facade.historic) market(lot, style)
+      else shopfront(lot)
+      if (city.setting === 'market' && lot.seed % 3 !== 0 && W > 7.3)
+        fruitStand(lot)
+      skew = 0
+      shopScale = 1
+      return
+    }
+    if (lot.facade) shopfront(lot)
+    else traditionalFront(lot, style)
+    sidewalk(lot)
+  }
+  // Inferred market furniture lives in the shop's streamed chunk. Leave
+  // the central entry and the walking lane clear. The canopy casts shade.
+  function fruitStand(lot) {
+    const { s, x, width, seed } = lot
+    const u = x - 0.91,
+      dz = -width * 0.322,
+      z = -s + dz
+    const wood = 0x9c6439
+    const cloth = [0x3a7581, 0xb84c35, 0xdc9b39, 0x386498, 0x708d56][seed % 5]
+    const produce = [0xe86635, 0xaac756, 0xefaf32, 0xac3346, 0x806493]
+    obstacle(u + skew * dz, s - dz, 0.43 + Math.abs(skew), 1.04, 1.03)
+    box(wood, u, 0.74, z, 0.85, 0.15, 1.94)
+    box(cloth, u - 0.422, 0.57, z, 0.039, 0.42, 1.95)
+    box(cream, u - 0.446, 0.39, z, 0.019, 0.042, 1.96)
+    for (const side of [-1, 1]) {
+      for (const sideX of [-1, 1])
+        box(wood, u + 0.33 * sideX, 0.394, z + 0.84 * side, 0.084, 0.74, 0.084)
+      rod(
+        0x564633,
+        [u + 0.24, 0.76, z + 0.92 * side],
+        [u + 0.24, 2.46, z + 0.92 * side],
+        0.034,
+      )
+    }
+    for (let j = 0; j < 9; j++) {
+      const v = z + (j - 4) * 0.256,
+        c = j % 2 ? 0xfbe5bd : cloth
+      box(c, u, 2.4, v, 1.43, 0.044, 0.257, 0, 0, 0.185)
+      box(c, u - 0.694, 2.196, v, 0.049, 0.174, 0.257)
+    }
+    for (let j = -1; j <= 1; j++) {
+      const v = z + j * 0.607,
+        color = produce[(seed + j + 1) % produce.length]
+      box(0x73472e, u, 0.819, v, 0.72, 0.07, 0.57)
+      for (const side of [-1, 1]) {
+        box(0xc09156, u + side * 0.355, 0.877, v, 0.044, 0.137, 0.57)
+        box(0xc09156, u, 0.877, v + side * 0.27, 0.7, 0.137, 0.042)
+      }
+      for (let i = 0; i < 16; i++) {
+        const top = i >= 12
+        bulb(
+          color,
+          u + ((i % 4) - 1.5) * 0.151,
+          top ? 1.036 : 0.94,
+          v + (top ? 0 : Math.floor(i / 4) - 1) * 0.154,
+          0.083,
+          0.081,
+          0.083,
+        )
+      }
+    }
+  }
+  function market(lot, style) {
+    const { x, width: W, facade: f, i, s } = lot
+    const z = -s,
+      wood = f.frames
+    const gap = entrance(lot)
+    paintedSign(lot.label, x - 0.422, 3.06, z, false, i)
+    if (lot.seed % 3 === 0)
+      paintedSign(route.config.signs[i], x - 1.49, 3.21, z + W * 0.321, true, i)
+    if (lot.seed % 3 === 1) {
+      const sign = lot.seed % 2 ? 1 : -1
+      const pos = z + sign * (gap + W * 0.137)
+      const color = [0x355981, 0x9c3831, 0xcc9344, 0x32645e][i % 4]
+      rod(wood, [x - 0.2, 2.98, pos], [x - 1.32, 2.98, pos], 0.045)
+      for (let j = -1; j <= 1; j++) {
+        const u = x - 0.79 + 0.332 * j
+        box(color, u, 2.627, pos, 0.31, 0.66, 0.033)
+        box(cream, u, 2.37, pos, 0.311, 0.026, 0.041)
+        box(cream, u, 2.642, pos, 0.123, 0.123, 0.04, 0, 0, 0.785)
+        box(color, u, 2.642, pos, 0.079, 0.079, 0.045, 0, 0, 0.785)
+      }
+    }
+    const lamp = lot.seed % 5 === 0 ? 0xf0be78 : 0xd8492a
+    for (const side of [-1, 1]) {
+      const t = z + side * (W / 2 - 0.246)
+      for (const u of [t, z + side * (gap + 0.11)]) {
+        box(wood, x - 0.246, 1.69, u, 0.214, 3.34, 0.19)
+        box(f.stone, x - 0.24, 0.276, u, 0.324, 0.525, 0.312)
+        box(style.trim, x - 0.24, 2.65, u, 0.317, 0.116, 0.29)
+      }
+      const k = z + side * (gap + 0.48)
+      if (f.awning && lot.seed % 3 === 2) shopAwning(f, x, z, W, side)
+      else if (lot.seed % 4 !== 2) {
+        rod(wood, [x - 0.29, 2.84, k], [x - 0.84, 2.84, k], 0.038)
+        rod(wood, [x - 0.75, 2.86, k], [x - 0.75, 2.65, k], 0.021)
+        bulb(lamp, x - 0.75, 2.43, k, 0.241, 0.271, 0.241)
+        for (const dy of [-0.235, 0.235])
+          put(cylGeo, 0xf7b550, x - 0.75, 2.43 + dy, k, 0.136, 0.067, 0.136)
+        put(cylGeo, lamp, x - 0.75, 2.064, k, 0.031, 0.206, 0.031)
+      }
+      if ((lot.seed % 3 !== 1 && side === 1) || lot.seed % 7 === 0) {
+        const t = z + side * (W * 0.372)
+        obstacle(x - 0.66 + skew * (t - z), s - (t - z), 0.348)
+        put(taper, 0x925436, x - 0.663, 0.378, t, 0.37, 0.604, 0.367, 0, 0, pi)
+        cascade(x - 0.69, 1.125, t, 0.51, 0.46)
+      }
+      if (f.flowers && side < 0) {
+        box(wood, x - 0.409, 4.16, t + 0.81, 0.39, 0.24, 1.42)
+        cascade(x - 0.49, 4.64, t + 0.81, 0.62, 0.62)
+      }
+    }
+  }
+  function traditionalFront(lot, style) {
+    const { i: index, s, width: W, floors, label, x, h } = lot
+    const z = -s,
+      timber = style.beam
     for (let y of [3.51, h - 0.49, h - 0.81]) {
       box(indigo, x - 0.04, y, z, 0.18, 0.092, W)
       box(wood, x + 0.05, y + 0.1, z, 0.2, 0.044, W)
@@ -1493,12 +1861,16 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
         cascade(x + i, 1.433, z1 - side * 0.132, 0.63, 0.47)
       }
     }
+  }
+  function sidewalk(lot) {
+    const { i: index, s, width: W, x } = lot
+    const z = -s
     const slope = skew
     skew = 0
     if (!lot.arcade && (index % 2 === 1 || index === 0))
-      parasol(x - 1.76 + skew * W * 0.31, s - W * 0.31, 1.39)
+      parasol(x - 1.76 + slope * W * 0.31, s - W * 0.31, 1.39)
     skew = slope
-    if (index <= 4 || index >= 12)
+    if (lot.facade ? lot.facade.planter : index <= 4 || index >= 12)
       for (let dz of [-W * 0.35, W * 0.36]) {
         obstacle(x - 0.58 + skew * dz, s - dz, 0.39)
         put(taper, 0x985636, x - 0.58, 0.44, z + dz, 0.41, 0.64, 0.41, 0, 0, pi)
@@ -1625,6 +1997,8 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
   const tick = []
   const wrap = (x, m) => ((x % m) + m) % m
   function person(key, x, d, angle = 0, rate = 0.82) {
+    if (trail && key % 4 !== 1) return
+    if (city?.setting === 'market' && key % 3 === 0) return
     const stride = [2, 3, 4, 21].includes(key) ? 0 : 0.96 + (key % 5) * 0.046
     const o = resident(Math.abs(Math.round(d * 7) + key), !!stride),
       shade = contact(1.12, 0.89)
@@ -1679,6 +2053,25 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
           u = lerp(u, side * (Math.abs(offset) < 3.63 ? 4.13 : 3.0), avoid)
         }
       }
+      if (city) {
+        if (city.setting && city.width >= 12)
+          u =
+            Math.sign(u || 1) *
+            (city.width * 0.5 - 1.9 + Math.sin(d * 0.75) * 0.51)
+        else if (trail) u = Math.sign(u || 1) * (city.width / 2 - 0.5)
+        else u *= Math.min(1, (city.width - 2) / 10)
+        for (const g of blocks.gates)
+          if (Math.abs(g.x - bend(s)) < 10) {
+            const amount =
+              1 -
+              T.MathUtils.smoothstep(
+                Math.abs(s - g.s),
+                g.l * 0.5 + 1,
+                g.l * 0.5 + 9,
+              )
+            u *= 1 - 0.49 * amount
+          }
+      }
       const next = route.road(s, u)
       if (
         placed &&
@@ -1693,7 +2086,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
       placed = true
       w.x = next
       w.s = s
-      o.position.set(w.x, 0.114, -s)
+      o.position.set(w.x, city ? 0.025 : 0.114, -s)
       o.rotation.y = -(angle * pi) / 180 + yaw(s)
       o.userData.step?.(step)
       shade.position.copy(o.position)
@@ -1725,12 +2118,13 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     [4, 3.81, 60, -60],
   ])
     person(...item)
-  for (let d of [13, 15.4, 24.5, 29.4, 37, 43]) {
-    let o = actor('bike')
-    o.position.set(bend(d) + 4.77, 0.12, -d)
-    o.rotation.set(0.14, yaw(d) + rand(-0.19, 0.19), 0, 'YXZ')
-    obstacle(bend(d) + 4.77, d, 0.31, 0.87)
-  }
+  if (!city)
+    for (let d of [13, 15.4, 24.5, 29.4, 37, 43]) {
+      let o = actor('bike')
+      o.position.set(bend(d) + 4.77, 0.12, -d)
+      o.rotation.set(0.14, yaw(d) + rand(-0.19, 0.19), 0, 'YXZ')
+      obstacle(bend(d) + 4.77, d, 0.31, 0.87)
+    }
   function wheelPose(o, key) {
     const wheels = catalog[key].wheels || []
     const position = o.geometry.attributes.position,
@@ -1754,7 +2148,8 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
       position.needsUpdate = normal.needsUpdate = true
     }
   }
-  function car(key, x, s, paint, speed) {
+  function car(key, x, s, paint, speed, bridge) {
+    if (city?.setting && !bridge) x = Math.sign(x) * 2.12
     const o = actor(key, paint),
       shade = contact(3.49, 7.5),
       dir = Math.sign(speed)
@@ -1797,6 +2192,8 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
       shade,
       s,
       x,
+      bridge,
+      local: !!bridge,
       dir,
       speed,
       rate: Math.abs(speed),
@@ -1809,8 +2206,12 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     vehicles.push(v)
     tick.push((t, dt) => {
       // Follow the lane, stop for the walker, queue behind traffic.
-      const u = route.lateral(player.x, player.s),
-        dist = dir * (player.s - v.s) * route.width(v.s) - v.front
+      const [u, along] = bridge
+        ? bridge.local(player.x, player.s)
+        : [route.lateral(player.x, player.s), player.s]
+      const stretch = bridge ? 1 : route.width(v.s)
+      const cycle = bridge ? bridge.length : 182
+      const dist = dir * (along - v.s) * stretch - v.front
       const radius = 0.32,
         lateral = 0.32
       let room =
@@ -1818,34 +2219,80 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
           ? dist - radius - 1.35
           : Infinity
       for (const car of vehicles)
-        if (car !== v && car.dir === dir) {
-          const d = wrap((car.s - v.s) * dir + 182, 182)
+        if (
+          car !== v &&
+          car.bridge === bridge &&
+          car.dir === dir &&
+          (!bridge || car.x === x)
+        ) {
+          const d = wrap((car.s - v.s) * dir + cycle, cycle)
           room = Math.min(room, d - v.front - car.rear - 1.65)
         }
       const freeSpeed = Math.abs(speed)
       v.rate = Math.min(freeSpeed, v.rate + dt * 8, Math.max(0, room * 1.72))
       const ds = v.rate * dt
       v.miles += ds
-      v.s =
-        wrap(v.s + (dir * ds) / route.width(v.s) - player.s + 78, 182) -
-        78 +
-        player.s
+      const origin = bridge ? 0 : player.s - 78
+      v.s = origin + wrap(v.s + (dir * ds) / stretch - origin, cycle)
       const d = v.s,
         b = d + dir * 1.27
-      if (Math.abs(v.s - player.s) < 54 && player.y < 48) roll(v.miles)
+      if (Math.abs(v.s - along) < 54 && player.y < 48) roll(v.miles)
+      if (bridge) {
+        const [cx, cs] = bridge.point(x, d),
+          [sx, ss] = bridge.point(x, b)
+        o.position.set(cx, 0.148, -cs)
+        o.rotation.y = (dir > 0 ? 0 : pi) - bridge.yaw
+        shade.position.set(sx, 0.157, -ss)
+        shade.rotation.order = 'YXZ'
+        shade.rotation.y = -bridge.yaw
+        return
+      }
       o.position.set(route.road(d, x), 0.012, -d)
       o.rotation.y = (dir > 0 ? 0 : pi) + yaw(b)
-      shade.position.set(route.road(b, x), 0.018, -b)
+      shade.position.set(route.road(b, x), city ? 0.032 : 0.018, -b)
       shade.rotation.order = 'YXZ'
       shade.rotation.y = yaw(b)
     })
   }
-  car('Hatchback', 1.33, 16.9, 0xe33631, 2.08)
-  car('Saloon', -1.37, 27.2, 0xfffdf5, -1.82)
-  car('Van', 1.37, 37.3, 0xffecd1, 1.96)
-  car('Hatchback', -1.35, 48.1, 0x639bae, -2.13)
-  car('Saloon', 1.29, 52.1, 0x6889b4, 2.1)
-  car('Van', -1.3, 63.7, 0xc2d0d3, -2.17)
+  for (const deck of blocks.bridges ?? []) {
+    const axis = bridgeAxes(deck)
+    if (axis.width < 19 || axis.length < 90) continue
+    for (const side of [-1, 1]) {
+      const lane = side * axis.width
+      car(
+        'Saloon',
+        lane * 0.2,
+        axis.length * (0.48 + side * 0.11),
+        side > 0 ? 0x8fa9be : 0xefe7cd,
+        side * 6.1,
+        axis,
+      )
+      car(
+        'Hatchback',
+        lane * 0.2,
+        axis.length * (0.79 + side * 0.06),
+        side > 0 ? 0xf9f5e2 : 0xb04d47,
+        side * 6.6,
+        axis,
+      )
+      car(
+        'Van',
+        lane * 0.33,
+        axis.length * (0.42 - side * 0.095),
+        0xf2ede2,
+        side * 5.1,
+        axis,
+      )
+    }
+  }
+  if (!city || (city.setting && city.width >= 12)) {
+    car('Hatchback', 1.33, 16.9, 0xe33631, 2.08)
+    car('Saloon', -1.37, 27.2, 0xfffdf5, -1.82)
+    car('Van', 1.37, 37.3, 0xffecd1, 1.96)
+    car('Hatchback', -1.35, 48.1, 0x639bae, -2.13)
+    car('Saloon', 1.29, 52.1, 0x6889b4, 2.1)
+    car('Van', -1.3, 63.7, 0xc2d0d3, -2.17)
+  }
   for (const [k, u, d, dir] of [
     [12, -3.42, -36, 0],
     [24, -4.1, -17, 180],
@@ -1867,10 +2314,12 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     [10, 3.17, 116, 180],
   ])
     person(k, u, d, dir)
-  car('Saloon', 1.31, -16.7, 0x3e948f, 2.44)
-  car('Hatchback', -1.32, -29.4, 0xf5bf4a, -2.46)
-  car('Van', 1.35, 91, 0xf0cf99, 2.03)
-  car('Saloon', -1.33, 106, 0x981f31, -1.89)
+  if (!city) {
+    car('Saloon', 1.31, -16.7, 0x3e948f, 2.44)
+    car('Hatchback', -1.32, -29.4, 0xf5bf4a, -2.46)
+    car('Van', 1.35, 91, 0xf0cf99, 2.03)
+    car('Saloon', -1.33, 106, 0x981f31, -1.89)
+  }
   // A timber landing with a wider viewing deck on the lake.
   const pier = -12,
     ledge = bend(pier)
@@ -1930,128 +2379,89 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
       box(0x714433, ledge - 14.7, 0.005, -pier + side * 2.57, 3.6, 0.23, 0.195)
     }
   }
-  landing()
-  // Slatted benches on the promenade.
-  for (const s of benches) {
-    const x = bend(s) - 4.56
-    obstacle(x, s, 0.292, 0.932)
-    origin = -s
-    skew = Math.tan(yaw(s))
-    for (let j = 0; j < 4; j++)
-      box(
-        j % 2 ? 0xbc8153 : 0xac5e37,
-        x - 0.187 + j * 0.122,
-        0.568,
-        -s,
-        0.111,
-        0.062,
-        1.78,
-      )
-    for (let j = 0; j < 3; j++)
-      box(
-        0xaa623c,
-        x - 0.23 - j * 0.028,
-        0.72 + j * 0.125,
-        -s,
-        0.059,
-        0.111,
-        1.78,
-        0,
-        0,
-        0.18,
-      )
-    for (let side of [-1, 1]) {
-      const z = -s + side * 0.694
-      for (let d of [-1, 1])
-        box(0x3b4352, x + 0.172 * d, 0.338, z, 0.057, 0.44, 0.067)
-      box(0x394449, x, 0.49, z, 0.526, 0.072, 0.075)
-      box(0x384757, x - 0.297, 0.755, z, 0.051, 0.61, 0.075, 0, 0, 0.18)
-    }
-    skew = 0
-    shopScale = 1
-  }
-  const rim = new T.Group()
-  scene.add(rim)
-  for (let layer = 0; layer < 3; layer++) {
-    const pts = [],
-      colors = [],
-      idx = [],
-      r = 1360 - 125 * layer
-    const cols = [0x94b6dc, 0x739bc6, 0x5e91ba]
-    for (let i = 0; i <= 900; i++) {
-      const a = (2 * pi * i) / 900,
-        x = Math.sin(a),
-        z = -Math.cos(a)
-      let h =
-        0.071 -
-        0.018 * layer +
-        0.009 * Math.sin(a * 7 + layer * 6.9) +
-        0.0042 * Math.cos(a * 23 + layer * 13.8) +
-        0.0027 * Math.sin(55 * a + layer) +
-        0.0013 * Math.sin(113 * a - layer * 0.4)
-      h *= T.MathUtils.smoothstep(z, -0.45, 0.75)
-      h +=
-        (0.0017 * Math.sin(99 * a + layer) +
-          0.0009 * Math.cos(153 * a - layer)) *
-        T.MathUtils.smoothstep(z, 0.02, 0.85)
-      const c = new C(cols[layer])
-      for (let j = 0; j < 6; j++) {
-        pts.push(x * r, r * (j === 0 ? -0.065 : (j - 1) * 0.25 * h), z * r)
-        const paint = c
-          .clone()
-          .lerp(new C(0xc1dded), 0.32 * (1 - j / 5))
-          .multiplyScalar(
-            0.96 +
-              0.061 * Math.sin(13 * a + layer) +
-              0.013 * Math.cos(41 * a + j),
-          )
-        colors.push(...paint.toArray())
-        if (i && j) {
-          const k = 6 * i + j
-          idx.push(k, k - 1, k - 6, k - 1, k - 7, k - 6)
-        }
-      }
-    }
-    const g = new T.BufferGeometry()
-    g.setAttribute('position', new T.Float32BufferAttribute(pts, 3))
-    g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-    g.setIndex(idx)
-    const mat = new T.MeshBasicMaterial({
-      side: T.DoubleSide,
-      vertexColors: true,
-      fog: false,
+  if (!city) {
+    landing()
+    landingArea(route, blocks.piers, scene, physics, {
+      box,
+      rod,
+      put,
+      cyl: cylGeo,
+      tex,
+      mesh,
     })
-    mat.onBeforeCompile = (sh) => {
-      sh.vertexShader =
-        'varying vec3 vMountain;\n' +
-        sh.vertexShader.replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\n vMountain=position;',
+    // Slatted benches on the promenade.
+    for (const s of benches) {
+      const x = bend(s) - 4.56
+      obstacle(x, s, 0.292, 0.932)
+      origin = -s
+      skew = Math.tan(yaw(s))
+      for (let j = 0; j < 4; j++)
+        box(
+          j % 2 ? 0xbc8153 : 0xac5e37,
+          x - 0.187 + j * 0.122,
+          0.568,
+          -s,
+          0.111,
+          0.062,
+          1.78,
         )
-      sh.fragmentShader =
-        'varying vec3 vMountain;\n' +
-        noise +
-        sh.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
-    vec2 p=vec2(vMountain.x+vMountain.z*.86,vMountain.y);
-    float q=fbm(p*.067)+.4*fbm(p*.21);
-    outgoingLight*=.8+.29*q;
-    float village=step(.79,hash21(floor(p*vec2(.34,.28))))*smoothstep(.42,.63,fbm(p*.018));
-    outgoingLight=mix(outgoingLight,vec3(.72,.84,.88),.49*village*(1.-smoothstep(1.5,9.,p.y)));
-    #include <opaque_fragment>
-  `,
+      for (let j = 0; j < 3; j++)
+        box(
+          0xaa623c,
+          x - 0.23 - j * 0.028,
+          0.72 + j * 0.125,
+          -s,
+          0.059,
+          0.111,
+          1.78,
+          0,
+          0,
+          0.18,
         )
+      for (let side of [-1, 1]) {
+        const z = -s + side * 0.694
+        for (let d of [-1, 1])
+          box(0x3b4352, x + 0.172 * d, 0.338, z, 0.057, 0.44, 0.067)
+        box(0x394449, x, 0.49, z, 0.526, 0.072, 0.075)
+        box(0x384757, x - 0.297, 0.755, z, 0.051, 0.61, 0.075, 0, 0, 0.18)
+      }
+      skew = 0
+      shopScale = 1
     }
-    mesh(g, mat, rim, false)
   }
-  // A few canopied wood boats at the next inlets.
+  if (city && blocks.piers.length)
+    landingArea(route, blocks.piers, scene, physics, {
+      box,
+      rod,
+      put,
+      cyl: cylGeo,
+      tex,
+      mesh,
+    })
+  if (city && !trail)
+    for (const { x, s, street } of blocks.copse)
+      if (street) {
+        put(cylGeo, 0x91847b, x, 0.051, -s, 0.68, 0.11, 0.68)
+        put(cylGeo, 0x443d31, x, 0.109, -s, 0.53, 0.018, 0.53)
+      }
   combine()
-  rim.scale.setScalar(13)
   const forest = grove(
     surfaces,
     renderer.getContext().getContextAttributes().antialias,
   )
+  if (!city)
+    wetlands(
+      route,
+      scene,
+      renderer.getContext().getContextAttributes().antialias,
+    )
+  if (route.survey)
+    cypresses(
+      scene,
+      route,
+      forest,
+      renderer.getContext().getContextAttributes().antialias,
+    )
   const townExtent = neighborhood(
     scene,
     route,
@@ -2063,6 +2473,113 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
   )
   forest.connect(townExtent)
   physics.populate({ shops, ...blocks, copse: townExtent.copse })
+  const visitors = []
+  const landmarks = route.landmarks
+  for (const { point, m } of landmarks) {
+    for (const [kind, u, v, value] of m.props ?? []) {
+      const [x, s] = point(u, v),
+        z = -s
+      seed = placeSeed(route, kind, x, s)
+      if (kind === 'visitor') visitors.push([x, s, 0.017, value])
+      if (kind === 'tree') {
+        forest.plant(scene, { x, s, h: value, seed, street: true })
+        physics.box(x, s, 0.25, 0.25, value * 0.69)
+        put(cylGeo, 0x89766b, x, 0.066, z, 0.93, 0.104, 0.93)
+        put(cylGeo, 0x625343, x, 0.13, z, 0.76, 0.048, 0.76)
+      }
+      if (kind === 'flowers') {
+        obstacle(x, s, 0.418, 0.42, 0.97)
+        put(taper, 0x985636, x, 0.362, z, 0.43, 0.71, 0.43, 0, 0, pi)
+        cascade(x, 1.16, z, 0.59, 0.56)
+      }
+      if (kind === 'parasol' || kind === 'stand') {
+        const colors = [
+          [0xecd2a6, 0xffedc8],
+          [0x435c75, 0x607585],
+          [0xb75d43, 0xd39260],
+          [0x728670, 0x9aa58b],
+        ]
+        const counter = kind === 'stand'
+        parasol(
+          x,
+          s,
+          1.46,
+          colors[Math.abs(Math.trunc(value)) % colors.length],
+          !counter,
+        )
+        if (counter) {
+          obstacle(x, s, 1.03, 0.465, 0.91)
+          physics.box(x, s, 0.052, 0.052, 2.75)
+          box(0x754332, x, 0.42, z, 1.98, 0.826, 0.85)
+          box(0xdfb17c, x, 0.86, z, 2.1, 0.083, 0.95)
+          for (let i = -1; i <= 1; i++) {
+            const cx = x + i * 0.66
+            put(taper, 0xc38b57, cx, 0.97, z, 0.293, 0.134, 0.293)
+            for (let j = 0; j < 7; j++) {
+              const a = (j * pi) / 3
+              const l = j === 6 ? 0 : 0.186
+              bulb(
+                [0xe09e47, 0xe6b16f, 0x9db164, 0xb63c42][(i + 1 + value) % 4],
+                cx + l * Math.sin(a),
+                1.067 + (j === 6 ? 0.055 : 0),
+                z + l * Math.cos(a),
+                0.105,
+                0.083,
+                0.105,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+  if (route.survey) {
+    const plaza = route.survey
+    const [lx, ls] = plaza.lookout
+    // Frame the public forecourt, leaving the two moon gates and the pier clear.
+    for (const [u, v, h] of [
+      [-9.4, 8, 8.4],
+      [9.3, 5.2, 7.2],
+      [-9.8, 18, 9.5],
+      [9.7, 14, 8.4],
+      [-9.6, -7, 7.1],
+      [8.3, -11, 9.1],
+    ]) {
+      const [x, s] = plaza.wallPoint(u, v)
+      if (!plaza.inPlaza(x, s)) continue
+      forest.plant(scene, {
+        x,
+        s,
+        h,
+        seed: Math.abs(Math.round(320731 + u * 793 + v * 691)),
+        street: true,
+      })
+      physics.box(x, s, 0.21, 0.21, h * 0.68)
+      put(cylGeo, 0x766f62, x, 0.11, -s, 1.21, 0.11, 1.21)
+      put(cylGeo, 0x4d4b34, x, 0.164, -s, 0.93, 0.027, 0.93)
+    }
+    for (const [u, v] of [
+      [-6.88, 5.45],
+      [6.83, 2.3],
+      [7.63, 3.4],
+      [-7.42, -4.61],
+      [-2.19, 6.68],
+    ]) {
+      visitors.push([...plaza.wallPoint(u, v), 0.075])
+    }
+    visitors.push([lx - 0.23, ls + 3.67, 0.117], [lx - 1, ls + 2.91, 0.117])
+  }
+  for (const [i, [x, s, y, angle]] of visitors.entries()) {
+    const o = resident(6 + i * 7, false),
+      shade = contact(1.14, 0.92)
+    scene.add(o)
+    o.position.set(x, y, -s)
+    o.rotation.y = angle ?? 1.31 + Math.sin(7.8 * i) * 0.87
+    shade.position.set(x, y + 0.006, -s)
+    walkers.push({ o, x, s, shade, local: true })
+    tick.push((t) => o.userData.step(t))
+    physics.box(x, s, 0.206, 0.206, y + 0.97, y)
+  }
   physics.traffic = blocked
   combine()
   hide.push(townExtent.basin)
@@ -2079,6 +2596,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
   // lettering and other fine details need the 64 m streaming window.
   const chunks = new Map()
   const baseGeo = new Set([
+    pebble,
     boxGeo,
     sphereGeo,
     rockGeo,
@@ -2092,6 +2610,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     blockMat,
     ...prints,
     roomMat,
+    displayMat,
     stoneMat,
     roadMat,
     vehicleMat,
@@ -2106,7 +2625,8 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
       if (o.isInstancedMesh) o.dispose()
       if (o.skeleton) o.skeleton.dispose()
       if (o.geometry) gs.add(o.geometry)
-      if (o.material) ms.add(o.material)
+      if (Array.isArray(o.material)) for (const m of o.material) ms.add(m)
+      else if (o.material) ms.add(o.material)
     })
     for (const g of gs) if (!keepShared || !baseGeo.has(g)) g.dispose()
     for (const m of ms)
@@ -2116,6 +2636,9 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
           (!keepShared || !(m.map === leafMat.map || m.map === flowerMat.map))
         )
           m.map.dispose()
+        if (!keepShared)
+          for (const value of Object.values(m))
+            if (value?.isTexture && value !== m.map) value.dispose()
         m.dispose()
       }
     group.removeFromParent()
@@ -2126,14 +2649,41 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     group = new T.Group()
     chunks.set(key, group)
     scene.add(group)
+    if (city) {
+      const chunk = group
+      // Rotate the entire west row including its interior, keeping lettering readable.
+      for (const side of [1, -1]) {
+        shopSide = side
+        group = new T.Group()
+        chunk.add(group)
+        if (side < 0) group.rotation.y = Math.PI
+        for (const lot of shops)
+          if (lot.side === side && lot.s >= a && lot.s < b) {
+            seed = lot.seed
+            home({ ...lot, x: side * lot.x, s: side * lot.s })
+          }
+        combine()
+      }
+      shopSide = 1
+      group = scene
+      shadowS = ''
+      return
+    }
     for (const lot of shops)
       if (lot.s >= a && lot.s < b) {
         seed = lot.seed
         home(lot)
       }
     seed = Math.abs(route.config.seed + key * 541) || 1
+    beach(route, a, b, put, pebble)
     const verge = borders(group, forest.green)
     for (const tree of roadside(route, key)) {
+      if (
+        route.survey &&
+        tree.x < bend(tree.s) &&
+        Math.abs(tree.s - route.survey.lookout[1]) < 14
+      )
+        continue
       const { x, s, h } = tree
       if (x > bend(s)) {
         const door = shops.find((lot) => Math.abs(lot.s - s) < 2.16)
@@ -2185,7 +2735,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     for (let j = 0; j < 274; j++) {
       const s = rand(a, b),
         x = route.road(s, -rand(5.09, 5.42))
-      if (Math.abs(s - pier) < 2) continue
+      if (Math.abs(s - pier) < 2 || route.survey?.quiet(s)) continue
       foliage(x, 0.05, -s, rand(0.2, 0.5), pick(greens))
       if (j % 6 === 0)
         bulb(
@@ -2214,6 +2764,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     }
     for (let i = 0; i < 3; i++) {
       const s = key === 0 ? [17.6, 43, 59][i] : rand(a, b)
+      if (route.survey?.quiet(s)) continue
       boat(
         shore(s) - (i === 0 ? 2.84 : rand(8, 26)),
         s,
@@ -2233,7 +2784,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
       if (Math.abs(key - center) > count + 1 || !count) {
         chunks.delete(key)
         for (let j = solid.length - 1; j >= 0; j--)
-          if (solid[j].group === g) {
+          if (solid[j].group === g || solid[j].group.parent === g) {
             physics.remove(solid[j].collider)
             solid.splice(j, 1)
           }
@@ -2251,17 +2802,30 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
   function blocked(at, width, half) {
     const { x, s } = at,
       u = route.lateral(x, s)
-    if (s < min - 3 || s > max + 3 || Math.abs(u) > 9) return false
+    const offRoad =
+      s < min - 3 ||
+      s > max + 3 ||
+      Math.abs(u) > Math.max(9, (city?.width ?? 0) / 2)
+    if (offRoad && !blocks.bridges?.length) return false
     for (const w of walkers)
-      if (w.s >= min && w.s <= max && nearPedestrian(at, w.x, w.s)) return true
+      if (!w.local && w.s >= min && w.s <= max && nearPedestrian(at, w.x, w.s))
+        return true
     // Use the four separating axes of the two oriented footprints.
     for (const v of vehicles) {
-      if (v.s < min || v.s > max || Math.abs(v.s - s) > 8) continue
-      const yaw = route.yaw(v.s + v.dir * 1.27)
+      if (
+        !v.bridge &&
+        (offRoad ||
+          route.survey?.quiet(v.s) ||
+          v.s < min ||
+          v.s > max ||
+          Math.abs(v.s - s) > 8)
+      )
+        continue
+      const yaw = v.bridge?.yaw ?? route.yaw(v.s + v.dir * 1.27)
       const c = Math.cos(yaw),
         k = Math.sin(yaw)
-      const dx = x - route.road(v.s, v.x),
-        ds = s - v.s
+      const dx = x - (v.bridge ? v.o.position.x : route.road(v.s, v.x))
+      const ds = s - (v.bridge ? -v.o.position.z : v.s)
       const across = dx * c - ds * k,
         along = dx * k + ds * c - v.dir * (v.front - v.rear) * 0.5
       const angle = at.yaw - yaw,
@@ -2296,7 +2860,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     }),
   )
   blend.position.z = -1
-  function draw(view, dt, flyers, day, alpha, landscape) {
+  function draw(view, dt, flyers, day, alpha, background) {
     const { x, s, y, yaw: a, pitch, fov, aspect } = view
     Object.assign(player, view.actor)
     airborne = view.actor.mode === 'fly'
@@ -2308,9 +2872,23 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     elapsed += dt
     clock.value = elapsed
     for (let apply of tick) apply(elapsed, dt)
-    for (const { o, shade, s: d } of [...vehicles, ...walkers]) {
+    for (const { o, shade, s: d, local, dir, bridge } of [
+      ...vehicles,
+      ...walkers,
+    ]) {
+      if (bridge) {
+        o.visible = shade.visible =
+          y < 158 &&
+          Math.hypot(o.position.x - x, o.position.z + s) < (touch ? 112 : 176)
+        continue
+      }
       o.visible = shade.visible =
-        d >= min && d <= max && y < 158 && Math.abs(d - s) < (touch ? 67 : 93)
+        (local ||
+          ((dir === undefined || !route.survey?.quiet(d)) &&
+            d >= min &&
+            d <= max)) &&
+        y < 158 &&
+        Math.abs(d - s) < (touch ? 67 : 93)
     }
     // Fade residents along the actual camera-to-player segment, irrespective
     // of street direction. Never change the NPC position or collision state.
@@ -2342,17 +2920,23 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     sun.intensity = [2.64, 2.04, 1.1][day]
     camera.position.set(x, y, -s)
     camera.rotation.set(pitch, -a, 0, 'YXZ')
-    const high = T.MathUtils.smoothstep(y, 3.5, 55)
-    camera.near = Math.max(0.048, (y - 14) * 0.018)
+    const above = y - route.level(x, s)
+    camera.near = Math.max(0.048, (above - 14) * 0.018)
     camera.far = 36500
-    scene.fog.density = 0.56 / (73.4 + Math.max(0, y - 3.3) * 3.48)
-    scene.fog.color.set(0xc2e6ff).lerp(new C(0xb7dcff), high)
+    scene.fog.density =
+      (city?.setting === 'summit'
+        ? 0.108
+        : trail
+          ? 0.28
+          : city?.setting === 'river'
+            ? 0.263
+            : 0.48) /
+      (76.4 + Math.max(0, above - 3.3) * (city ? 3.48 : 4.34))
+    scene.fog.color.set(haze[day])
     camera.aspect = aspect
     camera.fov = fov
     camera.updateProjectionMatrix()
     sky.position.copy(camera.position)
-    hills.position.set(x * 0.6, 0, -s * 0.6)
-    rim.position.copy(hills.position)
     const span =
       y < 7
         ? 32
@@ -2391,9 +2975,25 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
       sun.shadow.camera.updateProjectionMatrix()
       renderer.shadowMap.needsUpdate = true
     }
-    if (y < 32 && x - bend(s) < 48 && !physics.location(player)) {
+    const mirrorAmount =
+      (1 - T.MathUtils.smoothstep(y, 11, 32)) *
+      (landscape ? 1 : 1 - T.MathUtils.smoothstep(x - bend(s), 30, 48))
+    water.strength.value = 0
+    if (mirrorAmount > 0 && y > 0.02 && !physics.location(player)) {
+      water.strength.value = mirrorAmount
       mirror.copy(camera)
-      mirror.position.y = -y
+      // Ease the shared mirror plane down as the lake fills the view.
+      const waterShare = city
+        ? 0
+        : Math.max(
+            1 - T.MathUtils.smoothstep(x - shore(s), -2, 1),
+            T.MathUtils.smoothstep(-Math.sin(a), 0.05, 0.77),
+          )
+      mirror.position.y =
+        -y -
+        (landscape && route.wet(x, s)
+          ? 0.32
+          : 2 * route.config.deck * waterShare)
       mirror.rotation.set(-pitch, -a, 0, 'YXZ')
       mirror.updateMatrixWorld()
       reflect.value.multiplyMatrices(
@@ -2423,7 +3023,7 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     renderer.shadowMap.enabled = false
     if (alpha < 1) {
       renderer.setRenderTarget(null)
-      landscape()
+      background()
       blend.material.opacity = alpha
       renderer.render(blend, screen)
     }
@@ -2448,7 +3048,8 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     sun.shadow.dispose()
     townExtent.occlusion.dispose()
     refl.dispose()
-    coastMap.dispose()
+    water.dispose()
+    skyMap.dispose()
     transition.dispose()
     blend.geometry.dispose()
     blend.material.dispose()
@@ -2458,6 +3059,8 @@ float fbm(vec2 p){return n2(p)*.56+n2(p*2.23)*.27+n2(p*5.17)*.12+.05*n2(p*11.56)
     suspend,
     physics,
     dispose,
+    landmarks,
+    gates: blocks.gates,
     meta: {
       ...townExtent.meta,
       plans: blocks.plans.length,

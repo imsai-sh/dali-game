@@ -1,4 +1,13 @@
-import type { Promenade } from './shore/route'
+import { validLandscape } from './shore/landscape'
+import { validDetail } from './shore/detail'
+import { validateLayer } from './shore/survey'
+import {
+  worldPoint,
+  crossStreets,
+  spine,
+  monotone,
+  type Promenade,
+} from './shore/route'
 import type { Streets, XZ } from './town'
 type Guide = {
   id: string
@@ -30,6 +39,7 @@ export interface Region {
     speed: number
     altitude?: number
   }
+  skim?: [number, number, number]
   area?: { center: XZ; size: number; profile: string }
   guide?: Guide[]
   intro?: string[]
@@ -79,6 +89,27 @@ export function validate(r: Region, id: string) {
   if (
     q &&
     (!r.area ||
+      (q.detail !== undefined &&
+        (!validDetail(q.detail) ||
+          (!q.city &&
+            (q.detail.planting ||
+              q.detail.frontage?.width ||
+              q.detail.frontage?.setback ||
+              q.detail.frontage?.thirdFloor !== undefined)))) ||
+      (q.waterfront !== undefined &&
+        (!validateLayer(q.waterfront) || q.waterfront.source.path !== q.way)) ||
+      (q.architecture !== undefined &&
+        !['lakeside', 'courtyard'].includes(q.architecture)) ||
+      (q.arrivals !== undefined &&
+        (!q.arrivals ||
+          typeof q.arrivals !== 'object' ||
+          Array.isArray(q.arrivals) ||
+          !Object.values(q.arrivals).every(
+            (key) =>
+              typeof key === 'string' && Object.hasOwn(q.scenes ?? {}, key),
+          ))) ||
+      (q.scenes !== undefined &&
+        (!q.scenes || !Object.values(q.scenes).every((v) => vector(v, 5)))) ||
       typeof q.way !== 'string' ||
       !q.way ||
       typeof q.title !== 'string' ||
@@ -117,9 +148,58 @@ export function validate(r: Region, id: string) {
       !Array.isArray(q.signs) ||
       !q.signs.length ||
       !q.signs.every((s) => typeof s === 'string' && s.length <= 8) ||
-      !vector(q.bank, Math.ceil((q.bounds[1] - q.bounds[0]) / 10) + 1))
+      (q.city !== undefined
+        ? !q.city ||
+          q.waterfront !== undefined ||
+          typeof q.city.avenue !== 'string' ||
+          !q.city.avenue ||
+          !vector(q.city.extent, 4) ||
+          q.city.extent[0] >= 0 ||
+          q.city.extent[1] <= 0 ||
+          q.city.extent[2] > q.bounds[0] ||
+          q.city.extent[3] < q.bounds[1] ||
+          !finite(q.city.width) ||
+          !validLandscape(q.city) ||
+          q.city.width < (q.city.setting ? 2.1 : 8) ||
+          q.city.width > 24 ||
+          ![q.city.links, q.city.through].every(
+            (v) =>
+              Array.isArray(v) &&
+              v.every((id) => typeof id === 'string' && id.length),
+          ) ||
+          (q.city.crossings !== undefined &&
+            (!Array.isArray(q.city.crossings) ||
+              !q.city.crossings.every(
+                (c) =>
+                  Array.isArray(c?.ways) &&
+                  c.ways.length &&
+                  c.ways.every((v) => typeof v === 'string' && v.length) &&
+                  (c.offsets === undefined ||
+                    (Array.isArray(c.offsets) &&
+                      c.offsets.every(
+                        (o) =>
+                          Array.isArray(o) &&
+                          o.length === 3 &&
+                          c.ways.includes(o[0]) &&
+                          Number.isSafeInteger(o[1]) &&
+                          o[1] >= 0 &&
+                          finite(o[2]),
+                      ))),
+              ))) ||
+          (q.city.gatePlans !== undefined &&
+            (!q.city.gatePlans ||
+              typeof q.city.gatePlans !== 'object' ||
+              Array.isArray(q.city.gatePlans) ||
+              !Object.values(q.city.gatePlans).every(
+                (v) => typeof v === 'string' && v.length,
+              ))) ||
+          !q.city.plaques ||
+          !Object.values(q.city.plaques).every(
+            (v) => typeof v === 'string' && v.length && v.length <= 8,
+          )
+        : !vector(q.bank, Math.ceil((q.bounds[1] - q.bounds[0]) / 10) + 1)))
   )
-    throw Error('湖岸数据格式错误 ' + id)
+    throw Error('街区数据格式错误 ' + id)
   const t = r.cruise
   if (
     !validId(id) ||
@@ -132,6 +212,10 @@ export function validate(r: Region, id: string) {
     (r.requiresUnlock !== undefined && typeof r.requiresUnlock !== 'boolean') ||
     (r.boats !== undefined &&
       (!Array.isArray(r.boats) || !r.boats.every((p) => vector(p, 2)))) ||
+    (r.skim !== undefined &&
+      (!vector(r.skim, 3) ||
+        Math.hypot(r.skim[0] / 15700, r.skim[1] / 21100) > 1 ||
+        !!r.promenade)) ||
     !vector(r.view, 5) ||
     Math.hypot(r.view[0] / 15700, r.view[2] / 21100) > 1 ||
     !vector([r.x, r.z], 2) ||
@@ -165,6 +249,8 @@ export function validateStreets(r: Region, data: Streets) {
   if (
     !data.food ||
     ![data.roads, data.water, data.parks, data.walls].every(Array.isArray) ||
+    (r.promenade?.waterfront &&
+      !data.places?.[r.promenade.waterfront.source.lookout]) ||
     (r.promenade &&
       !data.roads.some(
         ([id, , path]) =>
@@ -187,6 +273,39 @@ export function validateStreets(r: Region, data: Streets) {
     !r.intro?.every((id) => r.guide?.some((g) => g.id === id))
   )
     throw Error('地标数据缺失 ' + r.id)
+  const q = r.promenade
+  if (q)
+    for (const [id, key] of Object.entries(q.arrivals ?? {})) {
+      const place = data.places[id]
+      const [x, s, y] = q.scenes![key]
+      const [e, n] = worldPoint(q, x, s)
+      if (
+        !place ||
+        !vector(place.slice(1), 2) ||
+        Math.abs(y) > 0.6 ||
+        Math.hypot(e - place[1], n - place[2]) > 147
+      )
+        throw Error('无效的地标到达点 ' + id)
+    }
+  for (const m of r.promenade?.detail?.models ?? [])
+    if (
+      typeof m.at === 'string' &&
+      (!Object.hasOwn(data.places, m.at) ||
+        !vector(data.places[m.at].slice(1), 2))
+    )
+      throw Error('地标引用缺失 ' + m.at)
+  if (r.promenade?.city) {
+    const { links, through } = r.promenade.city
+    if (
+      links.some((key) => !data.roads.some(([id]) => id === key)) ||
+      through.some(
+        (key) => !data.places[key] || !vector(data.places[key].slice(1), 2),
+      )
+    )
+      throw Error('主街路径数据缺失 ' + r.id)
+    monotone(spine(r.promenade, data))
+    crossStreets(r.promenade, data)
+  }
 }
 async function read<T>(file: string): Promise<T> {
   const res = await fetch(import.meta.env.BASE_URL + 'world/regions/' + file, {

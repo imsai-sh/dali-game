@@ -1,3 +1,7 @@
+import { parkland } from './park'
+import { rgb as detailColor } from './detail'
+import { fortifications } from './gates'
+import { lakesideInn } from './lakeside'
 import { character, placeSeed } from './style'
 import { elevation, houseFront } from './facade'
 import { borders } from './grove'
@@ -13,6 +17,7 @@ export function neighborhood(
   green,
 ) {
   const { shore } = route
+  const city = route.config.city
   const {
     homes,
     pleins,
@@ -21,7 +26,6 @@ export function neighborhood(
     ponds,
     shops: buildings,
     plans,
-    piers,
   } = records
   const copse = [...records.copse]
   const basin = new T.Group()
@@ -77,7 +81,7 @@ export function neighborhood(
   const ctx = map.getContext('2d')
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, 2048, 2048)
-  ctx.translate(512, 1240)
+  ctx.translate(512, city ? 1390 : 1240)
   ctx.scale(1.16, 1.16)
   for (const { x, s, l, d, a } of homes) {
     ctx.save()
@@ -127,11 +131,10 @@ export function neighborhood(
     sh.fragmentShader =
       'uniform sampler2D paving; uniform sampler2D masonry; uniform sampler2D occMap; varying vec3 vp;varying vec3 texcoord;\n' +
       noise +
-      sh.fragmentShader
-        .replace(
-          '#include <opaque_fragment>',
-          `
-    float occ=texture2D(occMap,vec2(.25,.60546875)+vec2(vp.x,-vp.z)*.00056640625).r;
+      sh.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+    float occ=texture2D(occMap,vec2(.25,${city ? '0.6787109375' : '0.60546875'})+vec2(vp.x,-vp.z)*.00056640625).r;
     float kd=reflectedLight.directDiffuse.r/max(.001,diffuseColor.r);
     float bright=smoothstep(.016,.38,kd);
     vec3 base=diffuseColor.rgb;
@@ -147,7 +150,75 @@ export function neighborhood(
     vec3 reflected=vec3(0.);
     vec3 detail=texture2D(masonry,facadeUV*.308).rgb-.5;
     float localAO=1.;
-    if(k>.5&&k<1.5){
+    if(k>21.5){
+      // Repeat by bay and floor, with stable tint and curtains per window.
+      vec2 grid=abs(fract(st)-.5), aa=clamp(fwidth(st),vec2(.001),vec2(.21));
+      vec2 frame=smoothstep(vec2(.371,.323)-aa,vec2(.371,.323)+aa,grid);
+      float glass=(1.-frame.x)*(1.-frame.y);
+      float seed=hash21(floor(st)+floor(vp.y/3.1));
+      vec3 tint=mix(vec3(.027,.063,.082),vec3(.285,.436,.51),.43*fract(st.y)+.45*seed);
+      tint=mix(tint,vec3(.415,.321,.207),.67*step(.84,seed));
+      tint*=1.-.6*(1.-smoothstep(.004,.016+aa.x,grid.x))*far;
+      base=mix(base*(.87+.15*grain+.26*detail.g),tint,glass);
+      base*=1.-.29*smoothstep(.41,.49,grid.y)*far;
+    }else if(k>20.5){
+      // The flat Ximatan shore blends weathered granite and drifted snow.
+      float frost=fbm(vp.xz*.042)+.22*(fbm(vp.xz*.27)-.5)+.24*(grain-.5);
+      float shale=texture2D(paving,vp.xz*.21).g;
+      vec3 rock=mix(vec3(.088,.086,.091),vec3(.336,.283,.227),shale);
+      base=mix(rock,vec3(.79,.847,.904)*(.82+.32*shale),smoothstep(.362,.545,frost));
+      grain=.5;
+    }else if(k>19.5){
+      vec3 grit=texture2D(paving,vp.xz*.23).rgb-.5;
+      base*=.77+grain*.25+.8*grit.g+.41*grit.r;
+      base+=.021*fbm(vp.xz*vec2(.83,.11));
+    }else if(k>18.5){
+      vec3 samplePavement=texture2D(paving,vp.xz*.18).rgb;
+      float moss=smoothstep(.34,.65,fbm(p*.085)+.29*(grain-.5)+.26*(samplePavement.r-.5));
+      vec3 grass=mix(vec3(.128,.182,.058),vec3(.387,.434,.15),fbm(p*.49));
+      base=mix(base*.88,grass,moss)*(.48+.53*grain+.54*samplePavement.g);
+    }else if(k>17.5){
+      vec3 pavingSample=texture2D(paving,vp.xz*.2).rgb-.5;
+      vec2 j=vp.xz*vec2(1.27,1.83); j.x+=.5*mod(floor(j.y),2.);
+      vec2 join=abs(fract(j)-.5);
+      float aa=clamp(length(fwidth(vp.xz)),.003,.16);
+      float grout=smoothstep(.487-aa,.487+aa,max(join.x,join.y))*(1.-smoothstep(.03,.11,aa));
+      base*=clamp(.87+grain*.17+.15*(hash21(floor(j))-.5)+pavingSample.r*.69+pavingSample.b*.58-.33*grout,.41,1.38);
+      base=mix(base,vec3(.17,.23,.093),.26*smoothstep(.53,.72,fbm(vp.xz*.28)+pavingSample.g*.25));
+    }else if(k>16.5&&k<17.5){
+      // Recessed picture window. Use the reflection direction so the sky,
+      // ridge and lake move with the viewer while the linen stays inside.
+      vec3 eye=normalize(cameraPosition-vp);
+      vec3 ray=reflect(-eye,N);
+      vec2 skyuv=ray.xz*vec2(4.,5.);
+      float mountain=.05+.075*fbm(skyuv*2.1)+.026*sin(13.*ray.z);
+      float haze=smoothstep(.0,.042,ray.y-mountain);
+      float cloud=smoothstep(.49,.72,fbm(skyuv+ray.y*6.));
+      vec3 sky=mix(vec3(.36,.59,.78),vec3(.83,.89,.91),cloud);
+      vec3 water=mix(vec3(.065,.129,.178),vec3(.13,.246,.307),smoothstep(-.4,.03,ray.y));
+      vec3 shore=mix(water,vec3(.093,.157,.211),smoothstep(-.015,.004,ray.y));
+      float tree=smoothstep(.41,.67,fbm(skyuv*3.2+ray.y*6.))* (1.-smoothstep(-.21,.28,ray.y));
+      reflected=mix(mix(shore,sky,haze),vec3(.046,.093,.068),tree);
+      vec2 uv=st-.084*vec2(eye.z,eye.y);
+      float id=hash21(floor((vp.y-.59)/3.09)+base.rg*16.);
+      float gap=mix(.14,.465,id);
+      float seam=abs(uv.x-.46-.047*sin(uv.y*3.+id*7.));
+      float curtain=smoothstep(gap-.012,gap+.012,seam);
+      float fold=uv.x*96.+.91*sin(uv.y*3.);
+      float pleat=(.116*cos(fold)+.054*sin(fold*2.))*(1.-smoothstep(.012,.067,fwidth(uv.x)));
+      vec3 fabric=vec3(.68,.626,.535)*(.78+pleat+.096*uv.y);
+      base=mix(base*.45,fabric,curtain*.84);
+      float edge=min(min(st.x,1.-st.x),min(st.y,1.-st.y));
+      localAO=.52+.48*smoothstep(0.,.09,edge);
+      reflectance=(.31+.43*pow(1.-abs(dot(eye,N)),2.))*(.71+.29*bright);
+    }else if(k>15.5&&k<16.5){
+      vec2 joint=vp.xz*vec2(1.25,2.3);
+      joint.x+=mod(floor(joint.y),2.)*.5;
+      vec2 rim=abs(fract(joint)-.5);
+      float aa=clamp(length(fwidth(vp.xz)),.005,.25);
+      float crack=smoothstep(.485-aa,.493+aa,max(rim.x,rim.y))*(1.-smoothstep(.05,.18,aa));
+      base*=.68+.34*grain+.68*detail.g+.22*hash21(floor(joint))-.38*crack;
+    }else if(k>.5&&k<1.5){
       vec2 f=st*vec2(5.8,3.48);
       float weight=smoothstep(.1,.92,max(fwidth(f).x,fwidth(f).y));
       vec2 tile=fract(f);
@@ -178,8 +249,11 @@ export function neighborhood(
       base=mix(base,vec3(.147,.138,.128)*(1.+1.08*detail.g),1.-smoothstep(.39,.54,vp.y));
       localAO*=.64+.36*smoothstep(.05,.42,1.-v.y);
     }else if(k>2.5&&k<3.5){
-      base*=.59+.65*grain;
-      base+=vec3(.081,.077,.004)*smoothstep(.53,.68,grain);
+      float leaf=mix(grain,fbm(p*5.5),.38*far);
+      base*=.49+.93*leaf;
+      base+=vec3(.096,.089,.011)*smoothstep(.52,.65,leaf);
+      bright=.38+.49*bright;
+      kd=kd*.45+.134;
     }else if(k>3.5&&k<4.5){
       vec2 f=st*vec2(15.,6.);
       float row=.68+.29*smoothstep(.1,.32,fract(f.x))+.13*noiseTweak;
@@ -276,24 +350,9 @@ export function neighborhood(
     vec3 shade=base*vec3(.284,.363,.46)+vec3(.007,.011,.02);
     outgoingLight=mix(shade,warm,.048+.952*bright)*(.91+.18*grain)*cloud;
     outgoingLight=mix(outgoingLight*localAO,reflected,reflectance);
-    if(vp.x>1010.){
-     float range=fbm(vp.xz*.007);
-     outgoingLight=mix(outgoingLight,vec3(.058,.171,.209)*(.51+.52*range),smoothstep(1020.,1720.,vp.x));
-    }
     #include <opaque_fragment>
   `.replaceAll('noiseTweak', 'n2(p*.54)'),
-        )
-        .replace(
-          '#include <fog_fragment>',
-          `
-      #include <fog_fragment>
-      if(vp.x>930.){
-        float m=fbm(vp.xz*.0086);
-        vec3 ridge=mix(vec3(.346,.485,.591),vec3(.605,.716,.803),.42*m+.51*smoothstep(930.,3600.,vp.x));
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,ridge,.78*smoothstep(930.,1520.,vp.x));
-      }
-      `,
-        )
+      )
   }
   const R = randomStream(17342),
     pick = (a) => a[Math.floor(R() * a.length)]
@@ -310,6 +369,7 @@ export function neighborhood(
   const switches = new Map(),
     ranges = []
   let recording = false
+  const crownZ = []
   const flush = () => {
     if (!ix.length) return
     const g = new T.BufferGeometry()
@@ -334,6 +394,14 @@ export function neighborhood(
     }
     g.computeVertexNormals()
     const normal = g.getAttribute('normal')
+    // The crown mesh repeats sphere vertices for batching. Restore the
+    // underlying smooth normals so the triangles don't show through.
+    for (let i = 0; i < tag.length; i++)
+      if (tag[i] === 3) {
+        const u = uv[2 * i],
+          v = uv[2 * i + 1]
+        normal.setXYZ(i, u, v, crownZ[i])
+      }
     g.setAttribute(
       'normal',
       new T.Int8BufferAttribute(
@@ -355,6 +423,7 @@ export function neighborhood(
     uv = []
     ix = []
     tag = []
+    crownZ.length = 0
   }
   // Coordinates are grouped into independent meshes. A packed tag selects the surface brush.
   function face(a, b, c, d, color, k = 0, u = 1, v = 1) {
@@ -397,14 +466,14 @@ export function neighborhood(
       v[1] + h,
       v[2] - (j * dx * r) / n,
     ]
-    face(p(a, 1, 0), p(a, -1, 0), p(b, -1, 0), p(b, 1, 0), color)
+    face(p(a, -1, 0), p(a, 1, 0), p(b, 1, 0), p(b, -1, 0), color)
     for (const i of [-1, 1])
       face(p(a, i, -d), p(b, i, -d), p(b, i, 0), p(a, i, 0), color)
   }
   const cap = 0x9fabb6
   // Tile grids are filtered in screen space. Main ridges and eaves retain silhouettes.
-  function roof(f, w, l, h, g, colour, near, half = false) {
-    const n = near ? 7 : 1,
+  function roof(f, w, l, h, g, colour, near, half = false, simple = false) {
+    const n = near && !simple ? 7 : 1,
       t = l + 0.39
     for (let side of half ? [1] : [-1, 1]) {
       const edge = w + 0.48
@@ -413,7 +482,7 @@ export function neighborhood(
           side * v * edge,
           h +
             g * (1 - v) +
-            (near ? 0.37 : 0) * (j * 2 - 1) ** 8 * (0.48 + 0.52 * v),
+            (near && !simple ? 0.37 : 0) * (j * 2 - 1) ** 8 * (0.48 + 0.52 * v),
           t * (j * 2 - 1),
         )
       for (let i = 0; i < n; i++) {
@@ -432,7 +501,7 @@ export function neighborhood(
           bar(p, r, 0.097, 0.111, cap)
         }
       }
-      if (near)
+      if (near && !simple)
         for (const v of [0, 1]) {
           bar(q(v, 0), q(v, 1), 0.11, 0.156, 0x8996a3)
           if (!half) {
@@ -455,8 +524,9 @@ export function neighborhood(
       t = l / 2,
       f = origin(x, s, a)
     const distance = Math.hypot(x, s * 0.83),
-      near = distance < 225
-    const style = character(seed),
+      near =
+        distance < (city ? 125 : 225) || (x < 155 && route.survey?.quiet(s))
+    const style = character(seed, false, record.lakeside, record.finish),
       paint = style.lime,
       color = style.tile,
       g = Math.min(2.2, w * rn(0.26, 0.49))
@@ -476,7 +546,7 @@ export function neighborhood(
     recording = false
     for (const i of [-1, 1])
       face(f(-w, h, i * t), f(w, h, i * t), f(0, h + g, i * t), null, paint)
-    roof(f, w, t, h, g, color, near)
+    roof(f, w, t, h, g, color, near, false, style.lakeside)
   }
   const Y = new T.Vector3()
   const L = new T.Vector3(-0.48, 0.83, 0.36)
@@ -511,12 +581,22 @@ export function neighborhood(
         Math.min(255, col.b * 255 + 0.5),
       )
       uv.push(q.x, q.y)
+      crownZ[tag.length] = q.z
       tag.push(3)
       ix.push(start + i / 3)
     }
     if (!recording && xyz.length > 184000) flush()
   }
   const lush = [0x91a94f, 0x68924d, 0x9ba54c, 0x527e57, 0x699953]
+  // Give the silhouettes along both banks and the small islands extra foliage.
+  function recordNearWater(x, s) {
+    return (
+      route.wet(x - 9, s) ||
+      route.wet(x + 9, s) ||
+      route.wet(x, s - 9) ||
+      route.wet(x, s + 9)
+    )
+  }
   function arbor({
     x,
     s,
@@ -528,7 +608,16 @@ export function neighborhood(
     const R = randomStream(seed),
       pick = (a) => a[Math.floor(R() * a.length)]
     const dist = Math.hypot(x, s * 0.8),
-      n = dist < 170 ? 9 : dist < 330 ? 4 : 1
+      n =
+        city?.setting && (recordNearWater(x, s) || dist < 175)
+          ? 8
+          : x < 170 && route.survey?.quiet(s)
+            ? 13
+            : dist < 170
+              ? 9
+              : dist < 330
+                ? 4
+                : 1
     const c = type ? pick([0xf47398, 0xec5492, 0xeb75ac, 0xf5acba]) : pick(lush)
     const w = Math.min(canopy, h * R(0.288, 0.477))
     h = Math.min(h, w * 3.88)
@@ -545,9 +634,9 @@ export function neighborhood(
     crown(x, h * 0.645, s, w, 0.364 * h, w, c, n === 1 ? 0.86 : 0.44)
 
     for (let j = 1; j < n; j++) {
-      const a = j * 2.398,
+      const a = j * 2.398 + (seed % 300) * 0.021,
         ratio = j / n,
-        d = w * (1.04 - ratio * 0.62)
+        d = w * ((n === 13 ? 0.87 : 1.04) - ratio * 0.62)
       crown(
         x + Math.cos(a) * d,
         h * (0.54 + 0.43 * ratio),
@@ -561,38 +650,84 @@ export function neighborhood(
     }
   }
   // Ground under the existing street. Leave the actual road and its reflective sidewalks exposed.
-  const height = (x, s) => {
-    const t = Math.min(1940, Math.max(0, x - route.district.inland - 135))
-    return (
-      route.terrain(s) +
-      t *
-        Math.min(1, t / 1560) *
-        (0.201 +
-          0.052 * Math.sin(s * 0.008) +
-          0.09 * Math.cos(s * 0.004 + x * 0.001) +
-          0.03 * Math.cos(x * 0.007 + s * 0.011) +
-          0.025 * Math.cos(s * 0.021 + x * 0.017))
-    )
+  // Stop beyond the fields. The map terrain takes over from this apron.
+  const coords = [
+    0, 4, 9, 25, 65, 110, 210, 420, 640, 780, 920, 1080, 1250, 1450,
+  ]
+  const point = (s, u, edge) => {
+    const x = edge + u * (1 - edge / 1450)
+    return [x, route.terrain(s), s]
   }
-  const coords = [0, 4, 9, 25, 65, 110, 210, 420, 640, 780]
-  for (let x = 820; x < 4200; x += 76) coords.push(x)
-  coords.push(12800)
-  const point = (s, u) => {
-    const x = u + shore(s) * Math.exp(-0.002 * u)
-    return [x, height(x, s), s]
-  }
-  for (let s = -6000; s < 6000; ) {
-    const t = s + (Math.abs(s) < 1090 ? 2 : 49)
-    for (let i = 1; i < coords.length; i++) {
-      const a = coords[i - 1],
-        b = coords[i]
-      face(point(s, a), point(s, b), point(t, b), point(t, a), 0xc6b999, 5)
+  for (const { x, s, m } of route.landmarks)
+    if (m.pavement) {
+      const [w, l] = m.reserve
+      const f = origin(x, s, m.yaw)
+      pad(f, w, l, 0.009, detailColor(m.pavement), 18)
+      for (const j of [-1, 1]) {
+        pad(
+          (u, y, t) => f(u + j * (w - 0.46), y, t),
+          0.11,
+          l,
+          0.013,
+          0x685d54,
+          18,
+        )
+        pad(
+          (u, y, t) => f(u, y, t + j * (l - 0.46)),
+          w - 0.57,
+          0.11,
+          0.013,
+          0x685d54,
+          18,
+        )
+      }
     }
-    const a = point(s, 0),
-      b = point(t, 0)
-    face(a, b, [b[0], -3, t], [a[0], -3, s], 0xb3a38b)
-    s = t
-  }
+  if (city) {
+    const soil = route.config.detail?.soil
+    if (city.ground)
+      parkland(route, records, soil ? detailColor(soil) : 0x999887, {
+        face,
+        bar,
+        origin,
+        physics,
+        register,
+      })
+    else
+      for (let x = -3200; x < 3200; x += 200)
+        for (let s = -3200; s < 3200; s += 200)
+          pad(
+            origin(x, s),
+            100,
+            100,
+            -0.029,
+            soil ? detailColor(soil) : 0xb3a99b,
+            19,
+          )
+    for (const g of records.gates)
+      pad(origin(g.x, g.s, g.a), g.d / 2 + 4, g.l / 2 + 8, -0.021, 0xbcb4a1, 18)
+    fortifications(records, face, bar, origin, physics)
+  } else
+    for (let s = route.district.first - 540; s < route.district.last + 540; ) {
+      const t = s + (Math.abs(s) < 1090 ? 2 : 22)
+      const left = shore(s),
+        right = shore(t)
+      for (let i = 1; i < coords.length; i++) {
+        const a = coords[i - 1],
+          b = coords[i]
+        face(
+          point(s, a, left),
+          point(s, b, left),
+          point(t, b, right),
+          point(t, a, right),
+          0xc6b999,
+          5,
+        )
+      }
+      const a = point(s, 0, left),
+        b = point(t, 0, right)
+      face(a, b, [b[0], -3, t], [a[0], -3, s], 0xb3a38b)
+      s = t
+    }
   flush()
   for (const { x, s, w, l, a, flavour } of fields) {
     const f = origin(x, s, a)
@@ -644,7 +779,51 @@ export function neighborhood(
       return false
     return !paved.get(cellOf(s))?.some((inside) => inside(x, s))
   }
-  for (const { path, w, coast } of lanes) {
+  for (const { path, w, coast, main, area } of lanes) {
+    if (city) {
+      if (main) continue
+      if (area) {
+        const ring = path.map(([x, s]) => new T.Vector2(x, s))
+        for (const tri of T.ShapeUtils.triangulateShape(ring, [])) {
+          const [a, b, c] = tri.map((i) => [
+            ring[i].x,
+            route.level(ring[i].x, ring[i].y) + 0.005,
+            ring[i].y,
+          ])
+          face(a, b, c, null, 0xbab4ac, 18)
+        }
+        continue
+      }
+      for (let j = 1; j < path.length; j++) {
+        const [x, s] = path[j - 1],
+          [u, v] = path[j],
+          len = Math.hypot(u - x, v - s)
+        if (len < 0.12) continue
+        if (city.setting === 'summit') {
+          if (route.margin((x + u) / 2, (s + v) / 2) < -300) continue
+          const n = Math.ceil(len / 2.5)
+          const point = (i, side) => {
+            const a = x + ((u - x) * i) / n + (side * w * 0.5 * (v - s)) / len,
+              b = s + ((v - s) * i) / n - (side * w * 0.5 * (u - x)) / len
+            return [a, route.level(a, b) + 0.038, b]
+          }
+          for (let i = 0; i < n; i++)
+            face(
+              point(i, -1),
+              point(i, 1),
+              point(i + 1, 1),
+              point(i + 1, -1),
+              0x9a8e78,
+              18,
+            )
+          continue
+        }
+        const h = -0.017 + Math.min(0.014, w * 0.0009)
+        const f = origin((x + u) / 2, (s + v) / 2, Math.atan2(u - x, v - s))
+        pad(f, w / 2, len / 2 + Math.min(0.96, w * 0.21), h, 0x999591, 18)
+      }
+      continue
+    }
     const half = w / 2
     for (let j = 1; j < path.length; j++) {
       const [x, s] = path[j - 1],
@@ -774,7 +953,7 @@ export function neighborhood(
         elevation(face, plant, start, end, center, height, style, seed)
     })
   }
-  function tiledPlan(ring, h, seed) {
+  function tiledPlan(ring, h, seed, id, lakeside, finish) {
     const p = ring.slice()
     if (p[0].distanceTo(p[1]) < p[1].distanceTo(p[2])) p.push(p.shift())
     const w = p[0].distanceTo(p[1]),
@@ -786,17 +965,30 @@ export function neighborhood(
       a.lerp(b, v / d)
       return [a.x, y, a.y]
     }
-    const style = character(seed),
+    const style = character(seed, false, lakeside, finish),
       eaves = style.tile,
       paint = style.lime
+    const wharf =
+      id === route.config.waterfront?.design.wharfHouse && w > 32 && d > 10
     function wing(x, z, len, dep, turned, height) {
+      // The long central room has fewer, wider bays. Its two gabled ends
+      // keep more white wall around the windows.
+      const glazing =
+        wharf && lakeside
+          ? {
+              ...style,
+              wharf: true,
+              bay: turned ? 4.15 : 5.2,
+              fraction: turned ? 0.58 : 0.865,
+            }
+          : style
       const pos = (u, v, y) =>
         turned ? at(x + v, z + u, y) : at(x + u, z + v, y)
       const center = pos(len * 0.5, dep * 0.5, 0)
       const wall = (a, b, c, d) => {
         const start = pos(a, b, 0)
         const end = pos(c, d, 0)
-        mapped(start, end, center, height, style)
+        mapped(start, end, center, height, glazing)
       }
       wall(0, 0, len, 0)
       wall(len, 0, len, dep)
@@ -822,6 +1014,7 @@ export function neighborhood(
           null,
           paint,
         )
+        if (style.lakeside) continue
         // Recessed round moon vent with an indigo ring and white surround.
         const uv = (a, r) =>
           pos(
@@ -865,9 +1058,48 @@ export function neighborhood(
         )
       }
       const f = (v, y, u) => pos(u + len / 2, v + dep / 2, y)
-      roof(f, dep / 2, len / 2, height, g, eaves, true)
+      roof(f, dep / 2, len / 2, height, g, eaves, true, false, style.lakeside)
     }
-    if (d > 19 && w > 24) {
+    if (wharf) {
+      // Three connected wings keep the surveyed perimeter. The cross
+      // gables and tiled sunshades are an interpretation of the building.
+      const end = w * 0.224
+      wing(0, 0, d, end, true, h + 0.62)
+      wing(end, 0, w - 2 * end, d, false, h - 0.79)
+      wing(w - end, 0, d, end, true, h + 0.62)
+      if (style.lakeside) {
+        // A continuous shallow grey canopy over the central glazing.
+        const y = (h - 0.79) / Math.max(1, Math.floor((h - 0.79) / 3 + 0.15))
+        for (const sign of [-1, 1]) {
+          const v = sign > 0 ? d : 0
+          const a = at(end, v, y + 0.25),
+            b = at(w - end, v, y + 0.25)
+          const edge = at(end, v + sign * 0.83, y - 0.04),
+            tip = at(w - end, v + sign * 0.83, y - 0.04)
+          face(a, b, tip, edge, eaves, 1, w - 2 * end, 0.9)
+          bar(edge, tip, 0.064, 0.115, style.beam)
+        }
+        return true
+      }
+      for (const sign of [-1, 1]) {
+        const side = sign < 0 ? 0 : d
+        for (const [u, v] of [
+          [0, end],
+          [end, w - end],
+          [w - end, w],
+        ]) {
+          const lip = u === end ? 1.02 : 0.76
+          for (const y of [3.22, 6.18]) {
+            if (y > h - 1.2) continue
+            const p = (x, t) => at(x, side + sign * t * lip, y - 0.33 * t)
+            face(p(u, 0), p(v, 0), p(v, 1), p(u, 1), eaves, 1, v - u, 1)
+            bar(p(u, 1), p(v, 1), 0.057, 0.137, style.beam)
+            for (let j = u + 0.52; j < v - 0.24; j += 2.52)
+              bar(at(j, side, y - 0.95), p(j, 0.88), 0.069, 0.12, style.beam)
+          }
+        }
+      }
+    } else if (d > 19 && w > 24) {
       const edge = Math.min(8.8, d * 0.31)
       wing(0, 0, w, edge, false, h)
       wing(0, d - edge, w, edge, false, h)
@@ -899,13 +1131,72 @@ export function neighborhood(
     } else wing(0, 0, w, d, false, h)
     return true
   }
-  for (const { outline, h, seed, x, s } of plans) {
+  for (const { outline, h, seed, x, s, id, lakeside, finish } of plans) {
     const ring = outline.map(([x, s]) => new T.Vector2(x, s))
     if (ring[0].equals(ring.at(-1))) ring.pop()
+    if (city?.setting === 'river' && h >= 11) {
+      const corners = ring.map((p) => [p.x, h, p.y])
+      const floors = Math.max(3, Math.round(h / 3.2))
+      const facade = [
+        0xe4dbcc, 0xd8e3ea, 0xd3c5ae, 0xecdfcf, 0xaaa9a1, 0xc9cbca,
+      ][seed % 6]
+      const trim = seed % 3 ? 0x596875 : 0x99654b
+      for (const [a, b, c] of T.ShapeUtils.triangulateShape(ring, [])) {
+        const roof = [corners[a], corners[b], corners[c]]
+        physics.hull(roof)
+        face(...roof, null, 0x777d7e, 20)
+      }
+      for (const [i, a] of corners.entries()) {
+        const b = corners[(i + 1) % corners.length]
+        const pt = (p, y) => [p[0], y, p[2]]
+        const len = Math.hypot(a[0] - b[0], a[2] - b[2])
+        const bays = Math.max(1, Math.round(len / (2.52 + 0.28 * (seed % 4))))
+        face(pt(a, 0), pt(b, 0), b, a, facade, 22, bays, floors)
+        bar(pt(a, h + 0.07), pt(b, h + 0.07), 0.17, 0.32, trim)
+        if (len < 3.2) continue
+        for (let j = 1; j < floors; j += 2 + (seed % 3)) {
+          const y = (j * h) / floors
+          bar(pt(a, y), pt(b, y), 0.14, 0.21, trim)
+        }
+        if (bays >= 5)
+          for (let j = 1 + (seed % 3); j < bays; j += 4) {
+            const mid = a.map((v, k) => v + ((b[k] - v) * j) / bays)
+            const f = origin(
+              mid[0],
+              mid[2],
+              Math.atan2(b[0] - a[0], b[2] - a[2]),
+            )
+            bar(f(0, h, -0.23), f(0, h, 0.23), 0.27, h, trim)
+          }
+      }
+      continue
+    }
+    if (city?.setting === 'summit' && route.level(x, s) !== 0) {
+      const base = route.level(x, s),
+        top = base + h
+      const roof = ring.map((p) => [p.x, top, p.y])
+      const foot = Math.min(...ring.map((p) => route.level(p.x, p.y))) - 0.36
+      for (const [a, b, c] of T.ShapeUtils.triangulateShape(ring, [])) {
+        physics.hull([roof[a], roof[b], roof[c]], foot)
+        face(roof[a], roof[b], roof[c], null, 0x555761, 8)
+      }
+      for (const [i, a] of roof.entries()) {
+        const b = roof[(i + 1) % roof.length]
+        for (const [low, high, color] of [
+          [foot, base + 2, 0xaba193],
+          [base + 2, top - 1, 0x435d6e],
+          [top - 1, top, 0xebe6d3],
+        ]) {
+          const p = (pt, y) => [pt[0], y, pt[2]]
+          face(p(a, low), p(b, low), p(b, high), p(a, high), color)
+        }
+      }
+      continue
+    }
     if (
       ring.length === 4 &&
       T.ShapeUtils.triangulateShape(ring, []).length === 2 &&
-      tiledPlan(ring, h, seed)
+      tiledPlan(ring, h, seed, id, lakeside, finish)
     )
       continue
     const flat = ring.map((v) => [v.x, h, v.y])
@@ -917,27 +1208,25 @@ export function neighborhood(
       const q = flat[(j + 1) % flat.length]
       const len = Math.hypot(p[0] - q[0], p[2] - q[2])
       if (len < 0.05) continue
-      mapped(p, q, [x, 0, s], h, character(seed))
+      mapped(p, q, [x, 0, s], h, character(seed, false, lakeside, finish))
       bar(p, q, 0.24, 0.24, 0x435373)
     }
   }
-  for (const path of piers) {
-    for (let j = 1; j < path.length; j++) {
-      const [x, s] = path[j - 1],
-        [u, t] = path[j]
-      bar([x, 0.14, s], [u, 0.14, t], 2.1, 0.24, 0xa87653)
-      const n = Math.hypot(u - x, t - s) || 1
-      for (let k = 0; k < n; k += 4.8)
-        for (const side of [-1, 1]) {
-          const a = x + ((u - x) * k + side * 1.87 * (t - s)) / n,
-            b = s + ((t - s) * k - side * 1.87 * (u - x)) / n
-          physics.box(a, b, 0.12, 0.12, 0.49, -1.25)
-          bar([a - 0.124, 0.49, b], [a + 0.124, 0.49, b], 0.125, 1.76, 0x573e2a)
-        }
-    }
+  if (route.survey) {
+    const q = route.survey.plaza
+    const pts = q.map(([x, s]) => new T.Vector2(x, s))
+    const at = (i, y = 0.074) => [q[i][0], y, q[i][1]]
+    for (const [i, j, k] of T.ShapeUtils.triangulateShape(pts, []))
+      face(at(i), at(j), at(k), null, 0xc1b7aa, 16)
+    for (let j = 0; j < q.length; j++)
+      bar(at(j, 0.075), at((j + 1) % q.length, 0.075), 0.162, 1.34, 0x8a8176)
   }
   // Keep distant structural volumes and roofs when street-level detail unloads.
   for (const b of buildings) {
+    if (b.facade) {
+      lakesideInn(b, face, bar)
+      continue
+    }
     const { x, s, skew, width, h } = b
     const f = (u, y, t) => [
         x + (u > 0 ? (u * b.depth) / 8.7 : u) - skew * t,
@@ -978,6 +1267,7 @@ export function neighborhood(
     )
   }
   for (const b of buildings) {
+    if (b.facade) continue
     const { x, s, skew, width, h } = b
     const f = (u, y, t) => [
         x + (u > 0 ? (u * b.depth) / 8.7 : u) - skew * t,

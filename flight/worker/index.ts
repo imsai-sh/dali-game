@@ -14,6 +14,8 @@ import {
   type Delta,
 } from "../shared/flight";
 
+export { Online } from "./online";
+
 type Session = {
   id: string;
   cell: string;
@@ -314,10 +316,12 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const cell = url.searchParams.get("cell") ?? "";
+    const online = url.pathname === "/api/online" && !url.search;
     if (
-      url.pathname !== "/api/flight" ||
-      !cellPattern.test(cell) ||
-      url.searchParams.size !== 1
+      !online &&
+      (url.pathname !== "/api/flight" ||
+        !cellPattern.test(cell) ||
+        url.searchParams.size !== 1)
     )
       return reject(404);
     if (
@@ -339,6 +343,7 @@ export default {
     ).join("");
     const proxy = new Request(req);
     proxy.headers.set("X-Flyer", id);
+    if (online) return env.ONLINE.getByName("dali").fetch(proxy);
     return env.CELLS.getByName("dali-" + cell).fetch(proxy);
   },
 } satisfies ExportedHandler<Env>;

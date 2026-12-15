@@ -1,5 +1,9 @@
 洱海 · 雨过天青
-龙龛体验段沿用样片的车辆和远景，小洱与竹帽居民为原创程序模型。地面道路与部分建筑轮廓来自区域包，商铺和民居立面、店名、车牌、植被和室内为艺术编排，不能用于导航。远山采用已有地形瓦片，近似投影并等比缩小远景网格。蓝天白云为 AI 手绘风天空纹理。地图数据署名和许可见站点根目录 credits.txt。
+街景沿用样片的车辆，小洱与竹帽居民为原创程序模型。地面道路与部分建筑轮廓来自区域包，商铺和民居立面、店名、车牌、植被和室内为艺术编排，不能用于导航。远山与飞行共用 Copernicus 地形。scene.bin 中仍保留样片的 Terrain Tiles 高程数据。蓝天白云为 AI 手绘风天空纹理。地形、地图及区域数据库下载说明见 ../../credits.txt。
+
+龙龛湖岸 · © OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+观景台点位、树木点位、广场、湿地、公园和栈桥轴线取自地图。Contains modified Copernicus Sentinel data 2026. Sentinel-2 S2B_47RPJ_20261025_1_L2A，绿光与近红外波段用于估计开阔水面。树种、秋色、照壁、栈桥形制和建筑立面等为游戏美术设计。
 
 Materials from Poly Haven (CC0, https://polyhaven.com/license), resized, combined and repacked for the game. Tree geometry is procedural.
 bark.webp, bark-normal.webp, leaves.webp — https://polyhaven.com/a/tree_small_02
@@ -7,6 +11,11 @@ masonry.webp — https://polyhaven.com/a/white_plaster_rough_02 · https://polyh
 paving.webp — https://polyhaven.com/a/asphalt_02 · https://polyhaven.com/a/rough_concrete · https://polyhaven.com/a/gravel_concrete_04
 
 Models adapted from Edinburgh Through the Lens by w1379 and Edinburgh Through the Lens contributors, https://github.com/w1379/Edinburgh-Through-the-Lens (71a5a3d8fbad95aceff3ff4936ea2b9edc72057f), licensed under CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. The original generated bike and vehicle meshes have been triangulated, repacked, recolored, posed, animated and fitted with new materials and details for the browser.
+scene.bin · Hatchback, Saloon, Van, bike
+https://github.com/w1379/Edinburgh-Through-the-Lens/blob/71a5a3d8fbad95aceff3ff4936ea2b9edc72057f/THIRD_PARTY.md
+Models · CC BY 4.0 · ../../licenses/CC-BY-4.0.txt
+Upstream code · MIT · ../../licenses/Edinburgh-MIT.txt
+
 Terrain Tiles https://registry.opendata.aws/terrain-tiles/ . Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Attribution https://github.com/tilezen/joerd/blob/master/docs/attribution.md . Regional heights obtained from the previous project's data cache. Terrain has been reprojected approximately and scaled to the backdrop.
 MIT License
 

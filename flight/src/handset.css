@@ -18,26 +18,10 @@
   background: #16394c;
   backdrop-filter: none;
 }
-.lake-sky {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: url('/erhai-dusk.svg') center bottom / cover no-repeat;
-}
-.rotate-logo,
 .rotate-copy {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.rotate-logo {
-  margin-top: max(8dvh, calc(10px + env(safe-area-inset-top)));
-  gap: 11px;
-  font: 600 19px var(--serif);
-  letter-spacing: 0.21em;
-}
-.rotate-logo img {
-  width: 40px;
 }
 .rotate-copy {
   position: absolute;
@@ -101,104 +85,15 @@
   --stick-size: clamp(76px, 24dvh, 108px);
   --reach: calc(var(--bottom) + clamp(19px, 7dvh, 42px));
 }
-.phone-wide #hud > header {
-  top: var(--top);
-  left: auto;
-  right: var(--right);
-}
-.phone-wide #identity,
 .phone-wide .compass,
-.phone-wide #openmap,
-.phone-wide #hud kbd,
-.phone-wide #hints,
-.phone-wide #travel-hint {
+.phone-wide #hud kbd {
   display: none;
-}
-.phone-wide #tools {
-  gap: 6px;
-}
-.phone-wide #tools button {
-  width: 36px;
-  height: 36px;
-  background: #0c273a75;
-}
-.phone-wide #tools svg {
-  width: 17px;
-  height: 17px;
-}
-.phone-wide #region {
-  left: var(--left);
-  top: var(--top);
-  bottom: auto;
-  gap: 10px;
-}
-.phone-wide #where {
-  max-width: clamp(85px, 16vw, 180px);
-}
-.phone-wide #area,
-.phone-wide #area-en {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.phone-wide #area {
-  margin: 3px 0 0;
-  font-size: clamp(16px, 2.4vw, 21px);
-  letter-spacing: 0.09em;
-}
-.phone-wide #where .micro {
-  font-size: 10px;
-  gap: 3px;
-  line-height: 16px;
-}
-.phone-wide .micro svg {
-  width: 12px;
-  height: 13px;
-}
-.phone-wide #map {
-  width: clamp(50px, 15dvh, 68px);
-  flex: none;
-}
-.phone-wide #map > span {
-  width: 20px;
-  height: 20px;
-}
-.phone-wide #map svg {
-  width: 12px;
-}
-.phone-wide #discover,
-.phone-wide #friends {
-  padding: 0 12px;
-  height: 35px;
-  font-size: 12px;
-  gap: 6px;
-  background: #102934a3;
-}
-.phone-wide #discover {
-  left: var(--left);
-  top: calc(var(--top) + clamp(50px, 15dvh, 68px) + 9px);
-}
-.phone-wide #friends {
-  right: var(--right);
-  top: calc(var(--top) + 46px);
 }
 .phone-wide #mixer {
   top: calc(var(--top) + 44px);
   right: var(--right);
   max-height: calc(100dvh - var(--top) - var(--bottom) - 44px);
   overflow-y: auto;
-}
-.phone-wide #controls {
-  bottom: var(--bottom);
-}
-.phone-wide #mode button {
-  font-size: 12px;
-  height: 38px;
-  padding: 0 10px;
-}
-.phone-wide #mode #pause {
-  width: 40px;
-  padding: 0;
 }
 .phone-wide #touch {
   display: block;
@@ -227,50 +122,6 @@
   width: 48px;
   height: 48px;
   background: #0c283f91;
-}
-.phone-wide #climb #house-action:not([hidden]) {
-  position: absolute;
-  right: calc(100% + 11px);
-  bottom: 0;
-  margin: 0;
-  width: 66px;
-  height: 40px;
-  border-radius: 24px;
-  font-size: 13px;
-  font-weight: 550;
-  border-color: #ffe1a384;
-  background: #102b36bf;
-}
-.phone-wide #data {
-  right: var(--right);
-  bottom: max(6px, env(safe-area-inset-bottom));
-  gap: 12px;
-  pointer-events: none;
-}
-.phone-wide #data > div {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.phone-wide #data label {
-  margin: 0;
-  font-size: 0;
-  gap: 0;
-}
-.phone-wide #data svg {
-  width: 15px;
-  height: 15px;
-}
-.phone-wide #data strong {
-  font-size: 15px;
-}
-.phone-wide #data small {
-  font-size: 10px;
-  margin: 0;
-}
-.phone-wide #data b {
-  display: none;
 }
 .phone-wide #town-credit {
   left: var(--left);
@@ -313,9 +164,6 @@
 .phone-wide .sheet > header button {
   flex-shrink: 0;
 }
-#tools #expand[hidden] {
-  display: none;
-}
 .phone-wide #atlas {
   width: min(760px, 94vw);
 }
@@ -329,7 +177,7 @@
 .phone-wide #list {
   gap: 0 8px;
 }
-.phone-wide #list button small {
+.phone-wide #list button small:not(.walkable) {
   display: none;
 }
 .phone-wide #explorer {
@@ -340,11 +188,39 @@
   grid-template-columns: 1fr 1.2fr;
   gap: 14px;
 }
-.phone-wide #plan {
+.phone-wide #map-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
   position: sticky;
   top: 53px;
-  height: clamp(152px, calc(100dvh - var(--top) - var(--bottom) - 82px), 430px);
   align-self: start;
+  min-width: 0;
+  height: clamp(
+    155px,
+    calc(100dvh - var(--top) - var(--bottom) - 123px),
+    430px
+  );
+}
+.phone-wide #plan {
+  flex: 1;
+}
+.phone-wide .actions {
+  gap: 7px;
+}
+.phone-wide .actions > * {
+  font-size: 13px;
+  height: 36px;
+  letter-spacing: 0;
+}
+.phone-wide #amap {
+  flex: 0 0 30%;
+  min-width: 82px;
+}
+@media (max-width: 740px) {
+  .phone-wide #map-pane {
+    height: max(146px, calc(100dvh - var(--top) - var(--bottom) - 161px));
+  }
 }
 .phone-wide #filters {
   margin: 7px 0;
@@ -367,49 +243,6 @@
 .phone-wide .touchHelp {
   display: block;
 }
-@media (max-width: 779px) {
-  .phone-wide #tools button {
-    height: 34px;
-    width: 34px;
-  }
-  .phone-wide #tools {
-    gap: 4px;
-  }
-}
-@media (max-width: 700px) {
-  .phone-wide #where {
-    max-width: 106px;
-  }
-  .phone-wide #mode #perspective {
-    display: none;
-  }
-  .phone-wide #mode #view {
-    width: 40px;
-  }
-  .phone-wide #data {
-    gap: 7px;
-  }
-  .phone-wide #map {
-    width: 49px;
-  }
-  .phone-wide #discover {
-    top: calc(var(--top) + 57px);
-  }
-  .phone-wide #region {
-    gap: 7px;
-  }
-}
-@media (max-width: 625px) {
-  .phone-wide #where {
-    max-width: min(82px, 14vw);
-  }
-  .phone-wide #data svg {
-    display: none;
-  }
-  .phone-wide #tools {
-    gap: 3px;
-  }
-}
 @media (max-height: 310px) {
   .phone-wide {
     --reach: calc(var(--bottom) + 16px);
@@ -422,10 +255,6 @@
   .phone-wide #climb button {
     width: 42px;
     height: 42px;
-  }
-  .phone-wide #discover,
-  .phone-wide #friends {
-    height: 32px;
   }
 }
 
@@ -492,9 +321,33 @@
     margin-top: 5px;
   }
 }
-@media (max-width: 625px) {
-  .phone-wide #tools button {
-    width: 31px;
-    height: 33px;
-  }
+
+.lake-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(transparent 42%, #18437a 74%, #133567),
+    url('/first-flight.webp') 74% 0 / auto 74% no-repeat,
+    #238de4;
+}
+.rotate-logo {
+  width: min(53vw, 29dvh);
+  display: block;
+  margin: max(4dvh, env(safe-area-inset-top)) auto;
+}
+.rotate-copy {
+  top: 70%;
+  text-shadow: 0 2px 6px #133465;
+}
+.rotate-copy svg {
+  width: clamp(48px, 9dvh, 76px);
+}
+#rotate-title {
+  font-size: clamp(16px, 5.3vw, 28px);
+  letter-spacing: 0.01em;
+  margin: 1dvh 0;
+}
+.ios-guide .home-tip {
+  bottom: max(4dvh, env(safe-area-inset-bottom));
 }

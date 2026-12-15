@@ -22,6 +22,7 @@ export async function checkArt({
   character,
   placeSeed,
   treeShape,
+  cypressShape,
   roadside,
   neighborhood,
 }) {
@@ -57,6 +58,11 @@ export async function checkArt({
     ...roadside(route, 1),
     ...base.copse.slice(0, 6),
   ]
+  const [a, b] = route.survey.trees
+  const cypress = (t) => signature(cypressShape(route, t))
+  const sample = cypress(a)
+  assert.notEqual(sample, cypress(b))
+  assert.equal(sample, cypress(a))
   const first = trees.map((tree) => signature(treeShape(tree)))
   assert.equal(new Set(first).size, first.length)
   assert.deepEqual(

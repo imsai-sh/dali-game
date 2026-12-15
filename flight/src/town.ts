@@ -63,6 +63,11 @@ export function grove(uniforms: Uniforms, common: string, count: number) {
      float alpha=smoothstep(.18,.85,tree.a)*(1.-smoothstep(1520.,2180.,d));
      if(alpha<.12)discard;
      vec3 rgb=tree.rgb*tint*(.78+.41*clouds(wp.xz))*(1.-.34*dusk);
+     // Blend small alpine crowns into the shadowed forest at long range.
+     float alpine=smoothstep(420.,1130.,wp.y);
+     float distant=smoothstep(230.,1450.,d);
+     vec3 fir=rgb*vec3(.59,.48,.61)+vec3(.011,.032,.061);
+     rgb=mix(rgb,mix(fir,vec3(.125,.158,.205)*(1.-.34*dusk),.56*distant),alpine);
      rgb=mix(rgb,rgb*vec3(1.13,.88,.83),evening);
      gl_FragColor=vec4(atmosphere(rgb+vec3(.016,.032,.046),wp),alpha);
     }`,

@@ -68,7 +68,75 @@ async function until(ok) {
   }
   throw Error('超时 ' + ok)
 }
+async function directory(key = token(), host = origin) {
+  const ws = new WebSocket(host.replace('http', 'ws') + '/api/online', key, {
+    origin: host,
+    handshakeTimeout: 4000,
+  })
+  active.push(ws)
+  const inbox = []
+  ws.on('message', (raw) =>
+    inbox.push(raw.toString() === 'pong' ? 'pong' : JSON.parse(raw)),
+  )
+  await new Promise((resolve, reject) => {
+    ws.once('open', resolve)
+    ws.on('error', reject)
+  })
+  return {
+    ws,
+    send: (packet) => ws.send(JSON.stringify(packet)),
+    inbox,
+    total: () => inbox.findLast((e) => e.total)?.total,
+    page: () => inbox.findLast((e) => e.page)?.page,
+  }
+}
+async function checkDirectory() {
+  const a = await directory(),
+    key = token()
+  const lake = { area: 'longkan', x: 5, y: 0, z: 34 }
+  const bay = { area: 'shuanglang', x: -3, y: 0, z: -82 }
+  a.send({ at: lake })
+  await until(() => a.total())
+  const initial = a.total()
+  const b = await directory(key, endpoint)
+  b.send({ at: bay })
+  await until(() => a.total() === initial + 1 && b.total() === initial + 1)
+  assert(!a.page())
+  a.ws.send('ping')
+  await until(() => a.inbox.includes('pong'))
+  a.send({ list: 0 })
+  await until(() => a.page()?.places.some(([, place]) => place === bay.area))
+  const row = a.page().places.find(([, place]) => place === bay.area)
+  assert.equal(row.length, 2)
+  assert.match(row[0], /^[0-9a-f]{20}$/)
+  a.send({ find: row[0] })
+  await until(() => a.inbox.find((e) => e.found))
+  assert.deepEqual(a.inbox.find((e) => e.found).cell, bay)
+  const reconnect = await directory(key)
+  reconnect.send({ at: lake })
+  await until(
+    () =>
+      b.ws.readyState !== WebSocket.OPEN && reconnect.total() === initial + 1,
+  )
+  await until(() =>
+    a.page().places.some(([id, area]) => id === row[0] && area === lake.area),
+  )
+  assert.equal(a.total(), initial + 1)
+  a.send({ list: -1 })
+  reconnect.ws.close()
+  await until(() => a.total() === initial)
+  a.send({ find: row[0] })
+  await until(() => a.inbox.some((e) => e.found && !e.cell))
+  a.ws.close()
+  const invalid = await directory()
+  invalid.send({ at: { ...lake, x: 9999 } })
+  await until(() => invalid.ws.readyState !== WebSocket.OPEN)
+  console.log(
+    '全图在线人数、只按需列出地点、找人、断线、重连去重、非法位置校验通过。',
+  )
+}
 try {
+  await checkDirectory()
   await assert.rejects(connect('bad'), /404/)
   await assert.rejects(connect('-2,0', token(), 'https://example.org'), /403/)
   await assert.rejects(connect('-2,0', 'invalid'), /400/)

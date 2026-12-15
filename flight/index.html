@@ -6,7 +6,14 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
     />
-    <meta name="theme-color" content="#18495b" />
+    <meta name="theme-color" content="#238de4" />
+    <link
+      rel="preload"
+      as="image"
+      href="./first-flight.webp"
+      fetchpriority="high"
+    />
+    <link rel="stylesheet" href="/src/launch.css" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="云上大理" />
@@ -21,7 +28,7 @@
       href="./apple-touch-icon.png"
     />
     <title>云上大理 · 洱海漫游</title>
-    <link rel="icon" href="./wing.svg" />
+    <link rel="icon" href="./xiaoer.svg" />
   </head>
   <body>
     <main id="game">
@@ -30,18 +37,13 @@
       <div id="points"></div>
       <div id="hud">
         <header>
-          <div id="identity">
-            <img src="./wing.svg" alt="" />
-            <div>
-              <h1>云上大理</h1>
-              <small>DALI &nbsp; / &nbsp; SKYBOUND</small>
-            </div>
-          </div>
           <div class="compass" aria-hidden="true">
             <canvas id="tape"></canvas><i></i><strong id="heading"></strong>
           </div>
           <div id="tools">
-            <button id="sun" data-i="sun" aria-label="切换光照"></button>
+            <button id="friends" aria-haspopup="dialog">
+              <span data-i="pair"></span><span>连接中</span>
+            </button>
             <button
               id="sound"
               data-i="mute"
@@ -50,16 +52,44 @@
               aria-expanded="false"
             ></button>
             <button id="shot" data-i="photo" aria-label="拍照保存"></button>
-            <button id="help" data-i="help" aria-label="操作说明"></button>
-            <button id="expand" data-i="expand" aria-label="进入全屏"></button>
+            <a
+              id="github"
+              href="https://github.com/imsai-sh/dali-game"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="在新标签页打开云上大理的 GitHub 仓库"
+              title="GitHub 仓库"
+            >
+              <img src="./src/github-mark.svg" alt="" draggable="false" />
+            </a>
+            <button
+              id="more"
+              aria-label="更多设置"
+              aria-controls="actions"
+              aria-expanded="false"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                <circle cx="4.5" cy="12" r="2.1" />
+                <circle cx="12" cy="12" r="2.1" />
+                <circle cx="19.5" cy="12" r="2.1" />
+              </svg>
+            </button>
+            <div id="actions" role="group" aria-label="更多设置" hidden>
+              <button id="sun" data-i="sun" aria-label="切换光照"></button>
+              <button
+                id="expand"
+                data-i="expand"
+                aria-label="进入全屏"
+              ></button>
+              <button
+                id="help"
+                aria-keyshortcuts="/"
+                data-i="help"
+                aria-label="操作说明"
+              ></button>
+            </div>
           </div>
         </header>
-        <button id="discover">
-          <span data-i="explore"></span>探索地点<kbd>G</kbd>
-        </button>
-        <button id="friends" aria-haspopup="dialog">
-          <span data-i="pair"></span><span>连接中</span>
-        </button>
         <aside id="mixer" hidden aria-label="声音设置">
           <header>
             <strong>飞行原声</strong
@@ -94,18 +124,29 @@
           </div>
         </aside>
         <section id="region">
-          <button id="map" aria-label="航点地图">
+          <button id="map" aria-keyshortcuts="M" aria-label="航点地图">
             <canvas id="radar"></canvas><span data-i="map"></span>
           </button>
           <div id="where">
-            <div class="micro">
-              <span class="location" data-i="loc"></span
-              ><span id="area-en"></span>
-            </div>
-            <h2 id="area"></h2>
-            <button id="openmap">航点地图 <kbd>M</kbd></button>
-            <button id="house-action" hidden>
-              <span>访民居</span> <kbd>N</kbd>
+            <button id="openmap" title="航点地图 (M)">
+              <span id="area"></span>
+              <span class="micro"
+                ><span class="location" data-i="loc"></span
+                ><span id="area-en"></span
+              ></span>
+            </button>
+            <button id="discover" aria-keyshortcuts="G" title="探索地点 (G)">
+              <svg
+                viewBox="0 0 32 32"
+                aria-hidden="true"
+                stroke="#28447a"
+                stroke-width="2.1"
+                stroke-linejoin="round"
+              >
+                <circle cx="16" cy="16" r="13" fill="#fffbdf" />
+                <path d="M23 8 19 18 9 24 13 13Z" fill="#7cd6ef" />
+                <path d="M23 8 19 18 13 13Z" fill="#ff705a" /></svg
+              >探索地点
             </button>
           </div>
         </section>
@@ -117,41 +158,80 @@
           rel="noopener"
           >© OpenStreetMap 贡献者</a
         >
-        <section id="controls">
-          <div id="mode">
-            <button id="auto"><i></i><span>自动巡航</span><kbd>F</kbd></button
-            ><b></b>
-            <button
-              id="view"
-              title="切换跟随、精灵正面与第一视角 (V)"
-              aria-label="切换视角"
+        <div id="quickbar">
+          <section id="controls">
+            <div id="mode">
+              <button id="house-action" aria-keyshortcuts="N" hidden>
+                <i data-i="house"></i><span>访民居</span>
+              </button>
+              <button
+                id="auto"
+                aria-keyshortcuts="F"
+                title="自动漫游 / 手动控制 (F)"
+              >
+                <i data-i="fly"></i><span>自动巡航</span>
+              </button>
+              <button
+                id="view"
+                aria-keyshortcuts="V"
+                title="切换视角 (V)"
+                aria-label="切换视角"
+              >
+                <i data-i="eye"></i><span id="perspective"></span>
+              </button>
+              <button
+                id="pause"
+                aria-keyshortcuts="P"
+                data-i="pause"
+                aria-label="暂停"
+                title="暂停 / 继续 (P)"
+              ></button>
+            </div>
+          </section>
+          <section id="tutorial" aria-label="常用快捷键">
+            <span><kbd>WASD</kbd>移动</span>
+            <span><kbd>空格</kbd>上升</span>
+            <span><kbd>Q</kbd>下降</span>
+            <span><kbd>Shift</kbd>加速</span>
+            <span
+              ><svg
+                aria-hidden="true"
+                viewBox="0 0 20 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              >
+                <rect x="3" y="2" width="14" height="20" rx="7" />
+                <path d="M10 2v8H3" />
+                <path fill="currentColor" d="M9 3v6H4q0-5 5-6Z" /></svg
+              >拖动环视</span
             >
-              <span data-i="eye"></span><span id="perspective">跟随视角</span
-              ><kbd>V</kbd>
+            <button
+              id="shortcut-guide"
+              aria-keyshortcuts="/"
+              aria-controls="guide"
+              aria-haspopup="dialog"
+            >
+              <kbd>/</kbd>更多按键
             </button>
-            <b></b><button id="pause" data-i="pause" aria-label="暂停"></button>
-          </div>
-          <div id="travel-hint"></div>
-          <div id="hints">
-            <span><em>W S</em>前后</span><span><em>A D</em>横移</span
-            ><span><em>E Q</em>升降</span><span><em>拖动</em>视野</span>
-          </div>
-        </section>
-        <section id="data">
-          <div>
-            <label
-              ><span data-i="alt"></span><span class="air-info">离地高度</span
-              ><span class="road-info">移动距离</span></label
-            ><strong id="height"></strong><small>m</small>
-          </div>
-          <b></b>
-          <div>
-            <label
-              ><span data-i="speed"></span><span class="air-info">飞行速度</span
-              ><span class="road-info">当前速度</span></label
-            ><strong id="speed"></strong><small>km/h</small>
-          </div>
-        </section>
+          </section>
+          <section id="data">
+            <div>
+              <label
+                ><span data-i="alt"></span><span class="air-info">离地高度</span
+                ><span class="road-info">移动距离</span></label
+              ><strong id="height"></strong><small>m</small>
+            </div>
+            <b></b>
+            <div>
+              <label
+                ><span data-i="speed"></span
+                ><span class="air-info">飞行速度</span
+                ><span class="road-info">当前速度</span></label
+              ><strong id="speed"></strong><small>km/h</small>
+            </div>
+          </section>
+        </div>
         <aside id="touch" aria-label="触屏操作">
           <div id="stick" aria-label="方向和速度"><div></div></div>
           <div id="climb">
@@ -162,14 +242,18 @@
       </div>
       <div id="note" role="status"></div>
 
-      <dialog id="companions" aria-label="附近的旅人">
+      <dialog id="companions" aria-label="大家在哪儿">
         <div class="sheet">
           <header>
-            <h3>附近的旅人</h3>
+            <h3>大家在哪儿</h3>
             <button data-close data-i="x" aria-label="关闭同行面板"></button>
           </header>
           <div id="connection" role="status"></div>
           <div id="pilots"></div>
+          <div id="pages" hidden>
+            <button id="previous-page">上一页</button><span></span
+            ><button id="next-page">下一页</button>
+          </div>
           <p id="sky-hint"></p>
           <div class="pair-actions">
             <button id="retry-sky" hidden>重新连接</button>
@@ -181,23 +265,29 @@
         <div class="sheet">
           <header>
             <h3>探索地点</h3>
-            <select id="area-switch" aria-label="选择探索区域"></select>
             <button data-close data-i="x" aria-label="关闭探索"></button>
           </header>
+          <div
+            id="area-switch"
+            role="radiogroup"
+            aria-label="选择探索区域"
+          ></div>
           <div class="book">
-            <div id="plan">
-              <canvas
-                id="town-chart"
-                aria-label="区域地图，点标记直接飞往，北方朝上"
-              ></canvas>
-              <div id="place-dots"></div>
-              <div class="map-scale">200 m</div>
-              <a
-                href="https://www.openstreetmap.org/copyright"
-                target="_blank"
-                rel="noopener"
-                >© OpenStreetMap 贡献者</a
-              >
+            <div id="map-pane">
+              <div id="plan">
+                <canvas
+                  id="town-chart"
+                  aria-label="区域地图，点标记直接飞往，北方朝上"
+                ></canvas>
+                <div id="place-dots"></div>
+                <div class="map-scale">200 m</div>
+                <a
+                  href="https://www.openstreetmap.org/copyright"
+                  target="_blank"
+                  rel="noopener"
+                  >© OpenStreetMap 贡献者</a
+                >
+              </div>
             </div>
             <div id="pick">
               <div class="search">
@@ -220,7 +310,8 @@
                 <button id="neighbor"></button>
                 <div class="actions">
                   <button id="takeoff">
-                    飞到这里 <span data-i="fly"></span></button
+                    <span id="fly-label">飞到这里</span
+                    ><span data-i="fly"></span></button
                   ><a id="amap" target="_blank" rel="noopener noreferrer"
                     >高德地图 ↗</a
                   >
@@ -305,30 +396,35 @@
             <button data-close data-i="x" aria-label="关闭操作说明"></button>
           </header>
           <p>
-            小洱能沿湖漫游，也能飞上云端。拖动环视，按住空格或 E
+            在主街上朝向想走的方向，点「自动漫游」或按 F。拖动环视，按住空格或 E
             上升，松开悬停，按 Q 下降。贴近地面时会跟随路面和楼梯。按 V
             依次查看精灵正面、第一视角和跟随视角。
           </p>
           <p>
-            龙龛支持贴地探索。点「访民居」或按 N 前往院门，靠近后按 X
-            或直接点门开关。室内为游戏虚构。按 0
-            降落，在其他地区会飞回龙龛。5、6、7 升至 50、100、300 米，B
-            从湖面回望。
+            航点地图支持降落，洱海可以贴水探索。点「访民居」或按 N
+            前往院门，靠近后按 X
+            或直接点门开关。街景中的店名和室内为游戏虚构。按 0
+            在当前位置降落。街区外按地形高度贴地漫游。5、6、7 升至 50、100、300
+            米，B 在龙龛从湖面回望。
           </p>
           <p>
             点空中的地标直接飞过去，途中拖动画面或按方向键可以接管。按 G
             分区找吃喝、收藏地点，按 M
-            跨区飞行。点右上角查看附近的旅人，选择一位跟随飞行。拖动转向即可自由飞行。
+            跨区飞行。点右上角查看大家在哪儿，选择一位跟随飞行。拖动转向即可自由飞行。
           </p>
           <div class="manual">
             <span>前进 · 后退</span><span><kbd>W</kbd><kbd>S</kbd></span>
             <span>左右横移</span><span><kbd>A</kbd><kbd>D</kbd></span>
-            <span>下降 · 上升</span><span><kbd>Q</kbd><kbd>E</kbd></span>
+            <span>上升</span><span><kbd>空格</kbd> 或 <kbd>E</kbd></span>
+            <span>下降</span><span><kbd>Q</kbd> 或 <kbd>C</kbd></span>
             <span>加速</span><span><kbd>Shift</kbd></span>
             <span>转向 · 俯仰</span><span>拖动画面</span>
             <span>切换巡航 · 视角</span><span><kbd>F</kbd><kbd>V</kbd></span>
-            <span>航点地图 · 暂停</span><span><kbd>M</kbd><kbd>P</kbd></span>
-            <span>隐藏界面 · 飞往洱海</span
+            <span>航点地图 · 探索地点</span
+            ><span><kbd>M</kbd><kbd>G</kbd></span> <span>访民居 · 开关门</span
+            ><span><kbd>N</kbd><kbd>X</kbd></span> <span>降落 · 暂停</span
+            ><span><kbd>0</kbd><kbd>P</kbd></span>
+            <span>隐藏或恢复界面 · 飞往洱海</span
             ><span><kbd>H</kbd><kbd>R</kbd></span>
           </div>
           <p class="touchHelp">
@@ -350,7 +446,7 @@
         aria-describedby="rotate-help"
       >
         <div class="lake-sky" aria-hidden="true"></div>
-        <div class="rotate-logo"><img src="./wing.svg" alt="" />云上大理</div>
+        <img class="rotate-logo" src="./skybound.svg" alt="云上大理" />
         <div class="rotate-copy">
           <svg
             viewBox="0 0 120 110"
@@ -379,8 +475,8 @@
               stroke-width="2.5"
             />
           </svg>
-          <h2 id="rotate-title">请将手机横过来</h2>
-          <p id="rotate-help">若画面没有旋转，请关闭竖屏锁定</p>
+          <h2 id="rotate-title">横过来，跟小洱一起飞</h2>
+          <p id="rotate-help">画面没转过来？试试关闭竖屏锁定</p>
         </div>
         <div class="home-tip">
           <strong>从主屏幕打开，免去 Safari 顶栏</strong>
@@ -388,9 +484,38 @@
         </div>
       </dialog>
       <div id="loading">
-        <img src="./wing.svg" alt="" /><strong>云上大理</strong>
-        <div><i></i></div>
-        <p>正在准备苍山洱海</p>
+        <b class="glint"></b><b class="glint"></b><b class="glint"></b>
+        <div id="departure">
+          <h1><img src="./skybound.svg" alt="云上大理" /></h1>
+          <div id="boarding">
+            <div
+              id="trail"
+              role="progressbar"
+              aria-label="加载游戏"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <i
+                ><svg
+                  viewBox="0 0 42 42"
+                  aria-hidden="true"
+                  fill="#fffcdf"
+                  stroke="#21559a"
+                  stroke-width="2.5"
+                  stroke-linejoin="round"
+                >
+                  <path d="M3 15 39 3 26 38 17 24Z" />
+                  <path fill="#89ddfa" d="M17 24 39 3 12 21 10 32Z" /></svg
+              ></i>
+            </div>
+            <footer>
+              <p>小洱在系围巾…</p>
+              <output aria-hidden="true">0%</output>
+            </footer>
+            <button hidden>重新加载</button>
+          </div>
+        </div>
       </div>
     </main>
     <script type="module" src="/src/main.ts"></script>

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 540 195" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>云上大理</title>
+  <defs>
+    <g id="letters">
+      <path transform="rotate(-7 81 95)" d="M51 55Q86 52 111 54 M32 87Q76 83 132 86 M79 87Q67 110 43 132Q80 132 119 124 M105 106Q118 119 128 135"/>
+      <path transform="rotate(3 200 96)" d="M193 39Q195 84 194 126 M196 77Q220 74 237 75 M150 131Q200 125 250 129"/>
+      <path transform="rotate(-5 319 83)" d="M271 70Q320 66 368 67 M322 30Q322 104 274 130 M322 74Q338 108 368 128"/>
+      <g transform="rotate(5 443 88)" stroke-width="inherit">
+        <path d="M391 51L414 49 M393 84L414 82 M403 50L403 114 M390 120L414 111"/>
+        <path d="M437 39L499 38L498 87L438 87Z M439 63L497 62 M468 44L468 132 M434 111L502 110 M427 134Q466 132 511 133"/>
+      </g>
+    </g>
+    <path id="shine" d="M0-18Q3-3 15 0Q3 3 0 18Q-3 3-15 0Q-3-3 0-18Z"/>
+  </defs>
+  <path d="M113 160Q264 127 419 161Q260 146 184 174L189 165Z" fill="#2853a2" stroke="#2853a2" stroke-width="9"/>
+  <path d="M113 160Q264 127 419 161Q260 146 184 174L189 165Z" fill="#ffdf69" stroke="#ffdf69" stroke-width="3"/>
+  <g stroke="#214991" stroke-width="30">
+    <use xlink:href="#letters" y="6"/>
+    <use xlink:href="#letters"/>
+  </g>
+  <use xlink:href="#letters" stroke="#85def9" stroke-width="21" y="4"/>
+  <use xlink:href="#letters" stroke="#fffdf1" stroke-width="16.5"/>
+  <g stroke="#2250a0" stroke-width="6" fill="#ffdb55" paint-order="stroke">
+    <use xlink:href="#shine" transform="translate(145 43) rotate(10)"/>
+    <use xlink:href="#shine" transform="translate(369 21) scale(.74)"/>
+    <use xlink:href="#shine" transform="translate(64 163) scale(.55)"/>
+  </g>
+  <g fill="#fffef0">
+    <use xlink:href="#shine" transform="translate(126 26) scale(.45)"/>
+    <use xlink:href="#shine" transform="translate(521 91) scale(.65)"/>
+    <path d="M223 28Q244 16 255 29Q270 8 296 14Q273 18 257 40Q242 24 223 28Z"/>
+  </g>
+</svg>

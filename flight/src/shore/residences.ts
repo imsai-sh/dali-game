@@ -9,26 +9,29 @@ export type Footprint = XY & {
   h: number
   seed: number
 }
-export type Home = Footprint & { site?: Site }
+type Decor = { finish?: import('./detail').Finishes }
+export type Home = Footprint & Decor & { site?: Site; lakeside?: boolean }
 type Lane = { path: [number, number][]; w: number }
-export type Site = XY & {
-  yaw: number
-  width: number
-  depth: number
-  floors: number
-  rise: number
-  floor: number
-  start: number
-  end: number
-  axis: number
-  half: number
-  entry: number
-  seed: number
-  name: string
-  garden: number
-  road: number
-  flip: number
-}
+export type Site = XY &
+  Decor & {
+    lakeside?: boolean
+    yaw: number
+    width: number
+    depth: number
+    floors: number
+    rise: number
+    floor: number
+    start: number
+    end: number
+    axis: number
+    half: number
+    entry: number
+    seed: number
+    name: string
+    garden: number
+    road: number
+    flip: number
+  }
 type Parcel = XY & { a: number; d: number; l: number }
 const clamp = (x: number, l: number, h: number) => Math.max(l, Math.min(h, x))
 const tau = Math.PI * 2
@@ -112,6 +115,27 @@ export function prepareHomes(
       return { a, b, dx: x - a, ds: s - b, w }
     }),
   )
+  // Only segments within 60 m of a potential front door can influence
+  // its orientation. Keep long segments in all intersected buckets.
+  const streets = new Map<number, typeof segments>()
+  for (const segment of segments) {
+    const { a, b, dx, ds } = segment
+    for (
+      let x = Math.min(a, a + dx) - 60;
+      x <= Math.max(a, a + dx) + 92;
+      x += 32
+    )
+      for (
+        let s = Math.min(b, b + ds) - 60;
+        s <= Math.max(b, b + ds) + 92;
+        s += 32
+      ) {
+        const id = cell(x, s),
+          bucket = streets.get(id) ?? []
+        bucket.push(segment)
+        streets.set(id, bucket)
+      }
+  }
   for (const h of homes) {
     const { x, s, h: height, d, l } = h
     const others = nearby(x, s, 2).filter((b) => b !== h)
@@ -172,7 +196,7 @@ export function prepareHomes(
         sn = Math.sin(yaw),
         cs = Math.cos(yaw)
       let street = 65
-      for (const { a, b, dx, ds, w } of segments) {
+      for (const { a, b, dx, ds, w } of streets.get(cell(p.x, p.s)) ?? []) {
         const t = clamp(
           ((p.x - a) * dx + (p.s - b) * ds) / (dx * dx + ds * ds || 1),
           0,
@@ -199,7 +223,11 @@ export function prepareHomes(
         score = cost
       }
     }
-    if (best) h.site = best
+    if (best) {
+      if (h.lakeside) best.lakeside = true
+      if (h.finish) best.finish = h.finish
+      h.site = best
+    }
   }
   for (let i = trees.length - 1; i >= 0; i--) {
     const tree = trees[i]
@@ -312,7 +340,7 @@ export function planHouse(site: Site): Plan {
     h: number,
     d = 0.16,
   ) => add(kind, (a + b) / 2, v, y, b - a, d, h)
-  const style = character(site.seed)
+  const style = character(site.seed, false, site.lakeside, site.finish)
   function facade(a: number, b: number, v: number, y: number) {
     for (const { left, right, u: m, w: win } of windowBays(style, a, b)) {
       if (!win) {

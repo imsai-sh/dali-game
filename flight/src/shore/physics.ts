@@ -8,6 +8,7 @@ import {
   local,
   roomAt,
 } from './residences'
+import { bridgeAxes } from './landscape'
 import R from '@dimforge/rapier3d-compat'
 import { room, type Shop } from './rooms'
 import { Route, stream } from './route'
@@ -24,7 +25,8 @@ type District = {
   homes: Home[]
   copse: { x: number; s: number; h: number }[]
   shops: Shop[]
-  lanes: { path: Node[]; w: number }[]
+  lanes: { path: Node[]; w: number; name?: string }[]
+  bridges?: Node[][]
   piers: Node[][]
 }
 type Surface = { y: number; name: string; grip: number; water?: boolean }
@@ -70,6 +72,7 @@ export class Physics {
   private world = new R.World({ x: 0, y: -9.81, z: 0 })
   private dirty = true
   private lanes = new Map<number, District['lanes']>()
+  private bridges: ReturnType<typeof bridgeAxes>[] = []
   private piers: Node[][] = []
   shops: Shop[] = []
   traffic: (at: Pose, halfWidth: number, halfLength: number) => boolean = () =>
@@ -131,8 +134,39 @@ export class Physics {
     }
   }
   populate(data: District) {
+    for (const { point, m } of this.r.landmarks) {
+      const k = m.scale
+      for (const [x, s, w, d, b, t] of m.boxes) {
+        const [a, z] = point(x * k, s * k)
+        this.box(a, z, w * k, d * k, t * k, b * k, m.yaw)
+      }
+    }
     this.shops = data.shops
+    this.bridges = (data.bridges ?? []).map(bridgeAxes)
     this.piers = data.piers
+    const survey = this.r.survey
+    if (survey) {
+      for (const { x, s } of survey.trees) this.box(x, s, 0.2, 0.2, 7.6, -1.5)
+      const segment = (a: number, b: number, top: number, bottom: number) => {
+        const [x, s] = survey.wallPoint((a + b) / 2, 0)
+        this.box(x, s, 0.31, (b - a) / 2, top, bottom, survey.wall[2])
+      }
+      segment(-3.18, 3.18, 5.58, -0.15)
+      for (const d of [-1, 1]) {
+        segment(d * 6.84 - 0.65, d * 6.84 + 0.65, 4.17, -0.15)
+        segment(d * 4.7 - 1.52, d * 4.7 + 1.52, 4.17, 3.32)
+        // Approximate the jambs of the two circular openings in thin bands.
+        for (let i = 0; i < 16; i++) {
+          const lo = 0.07 + i * 0.203,
+            mid = lo + 0.1015
+          const gap = Math.sqrt(Math.max(0, 1.63 ** 2 - (mid - 1.69) ** 2))
+          if (gap >= 1.52) continue
+          const c = d * 4.7
+          segment(c - 1.52, c - gap, lo + 0.203, lo)
+          segment(c + gap, c + 1.52, lo + 0.203, lo)
+        }
+      }
+    }
     for (const lane of data.lanes) {
       const all = lane.path.map((p) => p[1])
       for (
@@ -162,7 +196,7 @@ export class Physics {
     for (const shop of data.shops) {
       const { x, s, depth, skew, h, width, yard } = shop
       const at = (u: number, v: number, y: number): Vertex => [
-        x + (u <= 0 ? u : (u * depth) / 8.7) - skew * v,
+        x + (shop.side ?? 1) * (u <= 0 ? u : (u * depth) / 8.7) - skew * v,
         y,
         s + v,
       ]
@@ -173,10 +207,36 @@ export class Physics {
         at(a, n, y),
       ]
       const l = width / 2
-      this.hull(rect(0, 8.7, -l, l, h), 3.12, [
-        at(1.8, -l, h + 0.99),
-        at(1.8, l, h + 0.99),
-      ])
+      const f = shop.facade
+      const ridge = !f
+        ? [at(1.8, -l, h + 0.99), at(1.8, l, h + 0.99)]
+        : f.roof === 'terrace'
+          ? []
+          : f.roof === 'gable'
+            ? [at(0, 0, h + f.rise), at(8.7, 0, h + f.rise)]
+            : [at(4.35, -l, h + f.rise), at(4.35, l, h + f.rise)]
+      this.hull(rect(0, 8.7, -l, l, h), 3.12, ridge)
+      if (f) {
+        const w = f.balconyWidth / 2
+        for (const y of f.balconies) {
+          this.hull(rect(-f.projection, 0, -w, w, y), y - 0.16)
+          this.wall(
+            at(-f.projection + 0.06, -w, y),
+            at(-f.projection + 0.06, w, y),
+            y + 0.97,
+            0.046,
+            y,
+          )
+          for (const t of [-w, w])
+            this.wall(at(-f.projection, t, y), at(0, t, y), y + 0.97, 0.046, y)
+        }
+        if (f.roof === 'terrace') {
+          for (const u of [0.08, 8.62])
+            this.wall(at(u, -l, h), at(u, l, h), h + 0.74, 0.09, h)
+          for (const t of [0.085 - l, l - 0.085])
+            this.wall(at(0, t, h), at(8.7, t, h), h + 0.74, 0.09, h)
+        }
+      }
       for (const { u, v, w, d, top, bottom } of room(shop))
         this.hull(rect(u - w / 2, u + w / 2, v - d / 2, v + d / 2, top), bottom)
       if (yard)
@@ -184,6 +244,10 @@ export class Physics {
           this.wall(at(8.78, sign * l, 0), at(18.18, sign * l, 0), 2.15)
           this.wall(at(18.18, sign * 1.15, 0), at(18.18, sign * l, 0), 2.15)
         }
+    }
+    if (this.r.config.city) {
+      this.flush()
+      return
     }
     const x = this.r.bend(-12)
     for (const side of [-1, 1]) {
@@ -207,7 +271,8 @@ export class Physics {
     { plan: Plan; colliders: R.Collider[]; door?: R.Collider }
   >()
   private shells = new Map<Home, R.Collider>()
-  private closed = new Set<Home>()
+  // The scene can be unloaded on a flight. Keep only stable door keys.
+  closed = new Set<number>()
   private findHomes = around<Home>([])
   private last?: { x: number; s: number; near: boolean }
   private shell({ x, s, d, l, h, a, seed }: Home, bottom = -0.16) {
@@ -319,7 +384,7 @@ export class Physics {
       this.active.set(home, {
         plan,
         colliders,
-        door: this.closed.has(home) ? this.panel(site) : undefined,
+        door: this.closed.has(home.seed) ? this.panel(site) : undefined,
       })
     }
   }
@@ -356,7 +421,7 @@ export class Physics {
     const { home, a } = match
     if (a.door) {
       this.remove(a.door)
-      this.closed.delete(home)
+      this.closed.delete(home.seed)
       a.door = undefined
     } else {
       const door = this.panel(a.plan.site)
@@ -365,7 +430,7 @@ export class Physics {
         return false
       }
       a.door = door
-      this.closed.add(home)
+      this.closed.add(home.seed)
     }
     return true
   }
@@ -411,6 +476,69 @@ export class Physics {
       if (v < 0 && v > -0.49 && Math.abs(u - h.axis) < h.entry + 0.15)
         return { name: h.name + ' · 门阶', y: 0.024, grip: 0.85 }
     }
+    const city = r.config.city
+    if (city) {
+      for (const deck of this.bridges) {
+        if (!deck.contains(x, s)) continue
+        const walk = Math.abs(deck.local(x, s)[0]) > deck.width / 2 - 3.8
+        return { name: '桥面', y: walk ? 0.17 : 0.146, grip: 0.96 }
+      }
+      for (const path of this.piers)
+        if (onPath(x, s, path, 2.1))
+          return { name: '码头栈桥', y: 0.139, grip: 0.95 }
+      const y = r.level(x, s)
+      for (const b of this.shops) {
+        if (Math.abs(s - b.s) > b.width / 2) continue
+        const d = (x - b.x + b.skew * (s - b.s)) * (b.side ?? 1)
+        if (d >= 0 && d <= b.depth)
+          return { name: b.label + ' · 店内', y: 0.129, grip: 0.8 }
+      }
+      const main =
+        s >= r.min - 8 &&
+        s <= r.max + 8 &&
+        Math.abs(r.lateral(x, s)) <= city.width / 2 + 0.55
+      for (const { path, w, name } of this.lanes.get(Math.floor(s / 32)) ??
+        []) {
+        if (
+          (name || (city.setting && !main)) &&
+          name !== city.avenue &&
+          onPath(x, s, path, w / 2)
+        )
+          return {
+            name: main
+              ? city.avenue + ' · ' + name
+              : name || r.config.title + ' · 小径',
+            y: y + (main ? 0.024 : -0.008),
+            grip: 0.9,
+          }
+      }
+      if (!main && r.wet(x, s))
+        return {
+          name: city.setting === 'summit' ? '山间水面' : '湖岸水面',
+          water: true,
+          y: -0.16,
+          grip: 0.78,
+        }
+      if (city.setting === 'marsh' || city.setting === 'summit')
+        return {
+          name: main
+            ? city.avenue
+            : r.config.title +
+              ' · ' +
+              (city.setting === 'marsh' ? '林地' : '山坡'),
+          y: y + (main ? 0.024 : -0.029),
+          grip: 0.87,
+        }
+      return main
+        ? {
+            name:
+              city.avenue +
+              (city.setting && city.width >= 12 ? ' · 路面' : ' · 青石板路'),
+            y: 0.024,
+            grip: 0.94,
+          }
+        : { name: r.config.title + ' · 街巷', y: -0.008, grip: 0.9 }
+    }
     const pier = r.bend(-12) - x
     if (
       pier >= 4.97 &&
@@ -422,12 +550,28 @@ export class Physics {
       for (const path of this.piers)
         if (onPath(x, s, path, 2.1))
           return { name: '码头', y: 0.14, grip: 0.82 }
+    if (r.survey) {
+      const [back, front, w] = r.survey.platform
+      if (x >= front && x <= back && Math.abs(s - r.survey.lookout[1]) <= w)
+        return { name: '观景台', y: 0.114, grip: 0.91 }
+    }
+    if (r.survey?.inPlaza(x, s))
+      return { name: '古渡广场', y: 0.074, grip: 0.89 }
     if (x < r.shore(s))
       return { name: '洱海 · 掠水', y: -r.config.deck, water: true, grip: 0.51 }
     const u = r.lateral(x, s)
     if (s >= r.min - 14 && s <= r.max + 15 && u >= -5.22 && u < 5.6) {
       if (Math.abs(u) < 2.72) return { name: '临湖街道', y: 0.016, grip: 1 }
-      return { name: '湖畔石板路', y: 0.114, grip: 0.89 }
+      return {
+        name:
+          u < 0 &&
+          r.survey?.quiet(s) &&
+          r.config.waterfront?.surfaces[1] === 'wood'
+            ? '湖畔木栈道'
+            : '湖畔石板路',
+        y: 0.114,
+        grip: 0.89,
+      }
     }
     for (const b of this.shops) {
       if (Math.abs(s - b.s) > b.width / 2) continue

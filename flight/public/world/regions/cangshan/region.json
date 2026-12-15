@@ -11,6 +11,11 @@
     -31
   ],
   "id": "cangshan",
+  "mapDatabase": {
+    "attribution": "© OpenStreetMap contributors",
+    "source": "https://www.openstreetmap.org/copyright",
+    "license": "https://opendatacommons.org/licenses/odbl/1-0/"
+  },
   "version": 1,
   "unlockId": "dali.cangshan",
   "city": "大理市",
@@ -106,5 +111,158 @@
   },
   "traffic": {},
   "labelSide": "west",
-  "frame": "utm47n-620000-2850000"
+  "frame": "utm47n-620000-2850000",
+  "promenade": {
+    "detail": {
+      "version": 1,
+      "finishes": {
+        "walls": [
+          "#fffdf8",
+          "#f5f5ef",
+          "#ecebe5",
+          "#faf7f0",
+          "#ecefeb",
+          "#e5e5df"
+        ],
+        "frames": [
+          "#47352c",
+          "#383535",
+          "#69513c",
+          "#384347"
+        ],
+        "tiles": [
+          "#47545c",
+          "#414850",
+          "#5a5d5e"
+        ],
+        "windowScale": 0.96,
+        "veranda": 0.17
+      },
+      "paving": "#948274",
+      "soil": "#888355",
+      "frontage": {
+        "width": [
+          7,
+          11
+        ],
+        "setback": [
+          0.55,
+          1.54
+        ],
+        "thirdFloor": 0,
+        "modern": 0,
+        "flowers": 0.22,
+        "awnings": 0.26
+      },
+      "planting": {
+        "spacing": [
+          13,
+          24
+        ],
+        "flowering": 0.04
+      }
+    },
+    "architecture": "lakeside",
+    "title": "苍山",
+    "way": "w297127523",
+    "first": 0,
+    "last": 19,
+    "rotation": 0.08405942623027567,
+    "anchor": [
+      -9624.55,
+      11485.7
+    ],
+    "deck": 1949,
+    "seed": 1724479816,
+    "bounds": [
+      -142,
+      142
+    ],
+    "signs": [
+      "栈道"
+    ],
+    "homeNames": [
+      "白墙小院",
+      "村口人家",
+      "瓦檐小院",
+      "石巷民居",
+      "花木人家"
+    ],
+    "city": {
+      "avenue": "洗马潭栈道",
+      "links": [],
+      "through": [],
+      "width": 2.6,
+      "extent": [
+        -560,
+        480,
+        -978,
+        670
+      ],
+      "plaques": {},
+      "setting": "summit",
+      "sides": [],
+      "ground": [
+        [[-192.0,-192.0,-192.0,192.0,192.0,192.0,192.0,-192.0],[-20.0,-26.0,-13.0,-26.0,-6.5,-23.5,3.0,-15.0,7.0,-6.5,6.0,0.5,4.5,3.5,-12.0,26.0,-16.0,27.5,-18.0,27.5,-20.0,26.5,-32.5,16.5,-40.0,-7.5,-37.5,-14.5,-33.5,-19.5,-27.5,-23.0]]
+      ]
+    },
+    "scenes": {
+      "cangshan": [
+        11.76,
+        -8.718,
+        0,
+        -1.0231,
+        -0.08
+      ],
+      "cangshan-w297127525": [
+        11.76,
+        -8.718,
+        0,
+        -1.165,
+        -0.075
+      ],
+      "cangshan-w305540127": [
+        -384.734,
+        -45.558,
+        0,
+        -1.4534,
+        -0.06
+      ],
+      "cangshan-n3002758273": [
+        -129.468,
+        451.866,
+        0,
+        1.17234,
+        -0.065
+      ],
+      "cangshan-n3002761903": [
+        291.26,
+        -801.785,
+        0,
+        -2.70327,
+        -0.065
+      ],
+      "cangshan-w420687210": [
+        -209.716,
+        -490.095,
+        0,
+        -2.29174,
+        -0.065
+      ],
+      "boardwalk": [
+        39.636,
+        -19.697,
+        0,
+        -0.1767,
+        -0.04
+      ]
+    },
+    "arrivals": {
+      "w297127525": "cangshan-w297127525",
+      "w305540127": "cangshan-w305540127",
+      "n3002758273": "cangshan-n3002758273",
+      "n3002761903": "cangshan-n3002761903",
+      "w420687210": "cangshan-w420687210"
+    }
+  }
 }

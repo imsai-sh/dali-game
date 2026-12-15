@@ -180,7 +180,7 @@ export function dwellings(parent, physics, switches, tex, noise, surfaces) {
   function create(plan, closed) {
     const { site: h } = plan
     const timber = paintMaterial(noise, h, surfaces)
-    const style = character(h.seed)
+    const style = character(h.seed, false, h.lakeside, h.finish)
     const dark = style.beam,
       umber = style.trim,
       wall = style.lime

@@ -7,7 +7,7 @@ if (!host) throw Error('Wi-Fi 未连接')
 const port = 8080,
   target = 'http://127.0.0.1:4190'
 const proxy = {
-  '^/api/flight\\?cell=-?[0-2](%2C|,)-?[0-2]$': {
+  '^/api/(online|flight\\?cell=-?[0-2](%2C|,)-?[0-2])$': {
     target,
     ws: true,
     changeOrigin: true,

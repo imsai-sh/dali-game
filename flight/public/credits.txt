@@ -1,17 +1,29 @@
 云上大理  /  DALI SKYBOUND
 大理飞行习作，非导航、测绘产品。飞行地标采用近似位置，天气、光照、云带、景观细节与生物运动为艺术创作。
 
+原创程序代码和配套技术文档采用 MIT 许可证，全文见本文件末尾。独立的美术、模型、标志、音乐、录音和地图数据不在此 MIT 许可范围内。第三方内容的署名与使用条款见下文。
+https://github.com/imsai-sh/dali-game
+
+致谢
+感谢 w1379 和 Edinburgh Through the Lens 的贡献者公开了街景制作管线与模型。
+https://github.com/w1379/Edinburgh-Through-the-Lens
+Hatchback、Saloon、Van 和自行车改编自项目的原创模型，按 CC BY 4.0 使用。网格经三角化和重新打包，配色、材质和动画为游戏适配。
+https://creativecommons.org/licenses/by/4.0/
+版本、改编说明和材质清单见 ./world/promenade/credits.txt
+模型许可全文见 ./licenses/CC-BY-4.0.txt，原项目代码许可见 ./licenses/Edinburgh-MIT.txt
+
 大理各区域街巷与地点
 © OpenStreetMap contributors · ODbL 1.0
 https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
 云南区域数据由 Geofabrik 提供，快照时间 2026-12-13 21:20:59 UTC
 https://download.geofabrik.de/asia/china/yunnan.html
-本地街道、建筑和地点衍生数据库按 ODbL 1.0 提供，可在本站直接获取。
+本地街道、建筑和地点衍生数据库按 ODbL 1.0 提供。以下路径相对于本文件所在目录，可直接免费下载，无需在游戏内解锁。
 ./world/regions/index.json  列出可用区域目录。以下路径把 <id> 换成对应目录名，例如 old-town、shuanglang。
 ./world/regions/<id>/region.json  区域配置、标签、导览文案及巡航路径。洱海环线只有此文件。
 ./world/regions/<id>/streets.json  包含道路、水体、部分绿地、城墙、地点坐标和饮食索引。
 ./world/regions/<id>/town.bin  gzip 压缩的 UTF-8 JSON，plans 是简化的测绘轮廓。houses 中同序的前 plans.length 项与 plans 对应，其余为推测。gates 独立处理。角度以度为单位。
+./world/regions/<id>/lanes.jpg  使用路网和地表数据绘制的街区贴图。分发地图成果时保留来源，独立模型、程序和音乐各自适用下列说明。
 平面坐标均为 UTM 47N，x = E − 620000，z = 2850000 − N，单位为米。编号前缀 w 表示 way，n 表示 node。
 岛岸与桥梁结合地图轮廓和简化模型，索道、码头、船只和楼阁为模拟。路宽、建筑外观和多数高度、棚摊、行人、车辆、植物、商户附近的街景均为艺术模拟。位置可能有误，商户并未实地核验，无实时营业状态、排行或广告。点击高德地图按名称发起外部搜索。
 
@@ -20,6 +32,9 @@ https://download.geofabrik.de/asia/china/yunnan.html
 https://www.dlzrm.cn/daliwenl/2025/0918/56445.html
 古城南门、五华楼、人民路与街区关系
 https://www.hichinaguide.com/zh/yunnan-travel/dali-old-town/
+古城沿街建筑与五华楼形制参考 · 云南网
+https://dali.yunnan.cn/system/2021/01/21/031248395.shtml
+https://yn.yunnan.cn/system/2019/10/28/030505387.shtml
 北门早市和地方小吃
 https://travelnews.qunar.com/ugc/dali-north-market-early-snacks
 高德地图 URI API 搜索查询
@@ -36,11 +51,13 @@ https://tonejs.github.io/audio/salamander/
 produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 Copernicus Digital Elevation Model (GLO-30) · 2026-12-14
 https://registry.opendata.aws/copernicus-dem/
+https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
 https://doi.org/10.5270/ESA-c5d3d65
 地形转到 UTM 47N 重采样，以洱海水面为场景高度零点，做了水岸修正。
 
 地表和水域
-Contains modified Copernicus Sentinel data (2026).
+Contains modified Copernicus Sentinel data 2026.
+https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice
 Sentinel-2 Cloud-Optimized GeoTIFFs · 2026-12-14
 https://registry.opendata.aws/sentinel-2-l2a-cogs/
 S2B_47RPJ_20261025_1_L2A · 真彩色影像经裁切、降采样、调色和程序化细节增强。
@@ -53,6 +70,12 @@ https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky
 使用经过处理的天空全景，叠加实时着色和程序云带。
 
 运行库
+Rapier 3D · @dimforge/rapier3d-compat 0.12.0 · Apache-2.0
+https://github.com/dimforge/rapier.js
+浏览器版合并并压缩了 JavaScript，内嵌原包的 WebAssembly。许可全文见 ./licenses/Apache-2.0.txt，相关组件声明见 ./licenses/rapier-deps.txt
+Earcut、Vite 的浏览器加载代码、base64-js 和 tslib 的声明见 ./licenses/browser.txt
+
+Three.js 0.180.0 · https://github.com/mrdoob/three.js
 The MIT License
 
 Copyright © 2010-2025 three.js authors
@@ -76,4 +99,26 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 龙龛湖畔 · 雨过天青
-以区域包的洱海生态廊道中心线、道路、地形、码头和建筑轮廓为基础。街铺、店名、车流、行人、缺失建筑及雨后色彩为艺术化补全。平整的街面、岸边步道和行车玩法仅供游戏体验，不能用于判断实际通行条件。天空为生成式手绘纹理。树皮、树叶、墙体、木材及铺地图像来自 Poly Haven（CC0）。角色及车辆模型改编自 Edinburgh Through the Lens，完整署名与许可见 world/promenade/credits.txt。
+以区域包的洱海生态廊道中心线、道路、地形、码头和建筑轮廓为基础。街铺、店名、车流、行人、缺失建筑及雨后色彩为艺术化补全。平整的街面、岸边步道和模拟交通仅供游戏体验，不能用于判断实际通行条件。天空为生成式手绘纹理。树皮、树叶、墙体、木材及铺地图像来自 Poly Haven（CC0）。小洱与竹帽居民为原创程序模型，车辆模型改编自 Edinburgh Through the Lens，完整署名与许可见 world/promenade/credits.txt。
+
+开场插画基于原创精灵小洱的角色设定，由 OpenAI 图像生成工具绘制。画面为艺术创作。
+
+云上大理 · 原创程序代码和配套技术文档
+MIT License
+
+Copyright (c) 2026 Dali Game contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+USE OR OTHER DEALINGS IN THE SOFTWARE.

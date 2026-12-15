@@ -48,8 +48,8 @@ export function elevation(face, plant, a, b, centre, h, style, seed) {
       p(u - w * 0.5, y + t * 0.5, z),
       col,
       kind,
-      w,
-      t,
+      kind === 17 ? 1 : w,
+      kind === 17 ? 1 : t,
     )
   }
   function trimBar(u, y, z, w, t, depth, col, kind = 10) {
@@ -105,6 +105,65 @@ export function elevation(face, plant, a, b, centre, h, style, seed) {
   )
   trimBar(length / 2, dado, 0.092, length, 0.084, 0.102, tile, 8)
   if (!full) return
+  if (style.lakeside) {
+    // Surveyed outline. Retain the exact span and put a shallow reveal on
+    // each segment. Glazing is closed where there is no interior plan.
+    for (let k = 0; k < floors; k++) {
+      for (let j = 0; j < n; j++) {
+        const entrance = k === 0 && j === door
+        const lo =
+          k * rise +
+          (entrance
+            ? 0.06
+            : style.wharf
+              ? k === 0
+                ? 0.17
+                : style.fraction > 0.8
+                  ? 0.28
+                  : 0.87
+              : family % 2
+                ? 0.88
+                : 0.5)
+        const hi = (k + 1) * rise - 0.39
+        const u = (j + 0.5) * span,
+          y = (lo + hi) * 0.5
+        const w = Math.min(
+          span - 0.36,
+          span * (fraction + (style.wharf && k === 0 ? 0.15 : 0.065)),
+        )
+        const t = hi - lo
+        if (t <= 0.3) continue
+        const glass = rnd() > 0.68 ? 0x54585a : 0x3f505a
+        trimBar(u, y, 0.095, w + 0.118, t + 0.125, 0.103, beam, 0)
+        panel(u, y, 0.104, w, t, glass, 17)
+        if (w > 2.96 && !entrance) {
+          for (const sign of sides)
+            trimBar(u + sign * w * 0.27, y, 0.139, 0.044, t, 0.045, beam, 0)
+        } else
+          trimBar(
+            u + (entrance ? 0 : w * 0.18),
+            y,
+            0.139,
+            0.048,
+            t,
+            0.045,
+            beam,
+            0,
+          )
+        if (style.wharf && !k)
+          trimBar(u, hi - 0.48, 0.143, w, 0.046, 0.048, beam, 0)
+        if (style.wharf && k && w > 2 && rnd() < 0.32) {
+          const edge = u + w * 0.18
+          trimBar(edge, lo - 0.105, 0.435, 1.36, 0.265, 0.413, stone, 8)
+          plant(p(edge, lo + 0.035, 0.285), U, V, 1.24, style.flower, rnd, true)
+        }
+        if (!entrance)
+          trimBar(u, lo - 0.082, 0.201, w + 0.24, 0.089, 0.207, stone, 8)
+        else trimBar(u, lo + 1.13, 0.171, 0.029, 0.53, 0.053, trim, 0)
+      }
+    }
+    return
+  }
   const wide = veranda && floors >= 2
   const shutter = shutters && span > 2.24
   const single = n === 1
@@ -451,7 +510,7 @@ export function houseFront(face, bar, plant, origin, site, style, fine) {
       bar(side(-D, dado, 0.038), side(D, dado, 0.038), 0.043, 0.063, tile)
       // Relief on the otherwise blind end wall. No fictitious openings
       // through fitted kitchens and wardrobes.
-      for (let k = 0; k < floors; k++) {
+      for (let k = 0; !style.lakeside && k < floors; k++) {
         const top = floor + (k + 1) * rise
         flat(-D, D, top - 0.48, top - 0.312, 0.02, tile, 11, 1, side)
         bar(
@@ -486,11 +545,12 @@ export function houseFront(face, bar, plant, origin, site, style, fine) {
           }
         }
       }
-      for (const sign of sides) {
-        const u = sign * (B - 0.1)
-        flat(u - 0.09, u + 0.09, 0.0, H, 0.097, beam, 10)
-        flat(u - 0.136, u + 0.136, -0.116, 0.59, 0.107, stone, 8)
-      }
+      if (!style.lakeside)
+        for (const sign of sides) {
+          const u = sign * (B - 0.1)
+          flat(u - 0.09, u + 0.09, 0.0, H, 0.097, beam, 10)
+          flat(u - 0.136, u + 0.136, -0.116, 0.59, 0.107, stone, 8)
+        }
     }
     for (let k = 0; k < floors; k++) {
       const y = floor + k * rise,
@@ -582,7 +642,7 @@ export function houseFront(face, bar, plant, origin, site, style, fine) {
           }
         }
       }
-      if (!fine) continue
+      if (!fine || style.lakeside) continue
       rail(-B - 0.093, B + 0.093, top - 0.126, 0.09, 0.135, 0.167, beam)
       flat(
         -B,
@@ -605,7 +665,7 @@ export function houseFront(face, bar, plant, origin, site, style, fine) {
         }
       }
     }
-    if (fine && front) {
+    if (fine && front && !style.lakeside) {
       const span = Math.min(
         B - Math.abs(axis) + 0.18,
         entry + 0.65 + style.canopy,

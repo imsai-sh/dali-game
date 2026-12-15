@@ -9,8 +9,12 @@ import { CatmullRomCurve3, Vector3 } from 'three'
 import { clamp, mix, gap, rad, World } from './land'
 
 import { stops, canEnter, regionAt, startIndex, homeIndex } from './regions'
+import { worldPoint } from './shore/route'
 export { stops } from './regions'
 type Target = {
+  meet?: string
+  retry?: boolean
+  id?: string
   x: number
   z: number
   name: string
@@ -100,7 +104,9 @@ export class Pilot {
     this.clear()
     return true
   }
-  flyTo(k: number, target?: Target) {
+  // Stop above a known clear entry point when the player chooses a
+  // district. Cruise tours and manual beacons keep their own trajectories.
+  flyTo(k: number, target?: Target, approach = false) {
     const r = stops[k]
     if (!canEnter(r)) return false
     this.following = undefined
@@ -109,19 +115,37 @@ export class Pilot {
     let [x, y, z, bearing, angle] = r.view
     let yaw = bearing * rad,
       pitch = angle * rad
-    if (target?.elevation !== undefined) {
+    const q = r.promenade,
+      entry = q?.scenes?.[r.id]
+    if (approach && !target && ((entry && q && q.city?.setting) || r.skim)) {
+      if (r.skim) [x, z, yaw] = r.skim
+      else if (q && entry) {
+        ;[x, z] = worldPoint(q, entry[0], entry[1])
+        yaw = Math.PI - q.rotation + entry[3]
+      }
+      pitch = r.skim ? -0.22 : -0.64
+      y = Math.max(this.world.floor(x, z), q?.deck ?? 0) + 104
+      target = { x, z, name: r.name, angle: yaw / rad }
+    } else if (target?.elevation !== undefined) {
       yaw = target.heading ?? target.angle * rad
       x = target.x - Math.sin(yaw) * 33
       z = target.z + Math.cos(yaw) * 33
       y = Math.max(this.world.floor(x, z) + 88, target.elevation + 7)
       pitch = -0.33
     } else if (target) {
-      const dist = Math.hypot(target.x - this.x, target.z - this.z)
+      // A curated approach fixes where the player can descend, while the
+      // camera still points at the exact mapped POI. No forced landing.
+      const q = r.promenade
+      const key = target.id && q?.arrivals?.[target.id]
+      const entry = key && q?.scenes?.[key]
+      const [fromX, fromZ] =
+        entry && q ? worldPoint(q, entry[0], entry[1]) : [this.x, this.z]
+      const dist = Math.hypot(target.x - fromX, target.z - fromZ)
       yaw =
         dist > 1
-          ? Math.atan2(target.x - this.x, this.z - target.z)
+          ? Math.atan2(target.x - fromX, fromZ - target.z)
           : target.angle * rad
-      const reach = Math.min(147, Math.max(18, dist * 0.62))
+      const reach = entry ? dist : Math.min(147, Math.max(18, dist * 0.62))
       x = target.x - Math.sin(yaw) * reach
       z = target.z + Math.cos(yaw) * reach
       y = Math.max(

@@ -1,3 +1,4 @@
+import { Directory } from './online'
 import type { FlightTransport } from './presence'
 import {
   cellsAt,
@@ -53,7 +54,14 @@ export class Sky implements FlightTransport {
   private self = ''
   private state?: Status
   private receive?: Parameters<FlightTransport['subscribe']>[0]
-  constructor(private status: (s: Status, id: string) => void) {}
+  readonly directory: Directory
+  constructor(
+    private status: (s: Status, id: string) => void,
+    area: () => string,
+    change: () => void,
+  ) {
+    this.directory = new Directory(this.token, area, change)
+  }
   subscribe(receive: Parameters<FlightTransport['subscribe']>[0]) {
     this.receive = receive
     const sleep = () => {
@@ -100,6 +108,7 @@ export class Sky implements FlightTransport {
   }
   private stop() {
     this.active = false
+    this.directory.setActive(false)
     clearInterval(this.pulse)
     clearTimeout(this.background)
     for (const link of this.links.values()) this.drop(link)
@@ -119,11 +128,19 @@ export class Sky implements FlightTransport {
           : main?.retry
             ? '重新连接'
             : '连接中')
-    if (status === this.state) return
+    if (
+      status === this.state ||
+      (status === '连接中' && this.state === '已连接')
+    )
+      return
     this.state = status
     this.status(status, this.self)
+    // Keep the same identity through a handoff to another map cell.
+    if (status === '已连接') this.directory.setActive(true)
+    else if (status !== '连接中') this.directory.setActive(false)
   }
   private heartbeat() {
+    this.directory.beat()
     for (const link of this.links.values()) {
       const ws = link.socket
       if (!ws) continue
@@ -242,6 +259,7 @@ export class Sky implements FlightTransport {
   send(s: FlightState) {
     this.current = s
     if (!this.active) return
+    this.directory.update(s)
     const keys = cellsAt(s.x, s.z)
     for (const key of keys) {
       const link = this.links.get(key)

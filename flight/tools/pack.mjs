@@ -1,5 +1,10 @@
 // Developer-side installer. Only data files are accepted. Nothing in a pack is executed.
-import { build } from 'esbuild'
+import {
+  validate,
+  validateStreets,
+  validId,
+  checkDetailPack,
+} from './region-schema.mjs'
 import { gunzipSync } from 'node:zlib'
 import { join, resolve } from 'node:path'
 import {
@@ -14,17 +19,6 @@ import {
 import { strict as assert } from 'node:assert'
 import { randomUUID } from 'node:crypto'
 const root = resolve('public/world/regions')
-mkdirSync('.cache', { recursive: true })
-await build({
-  entryPoints: ['src/regions.ts'],
-  bundle: true,
-  format: 'esm',
-  platform: 'node',
-  outfile: '.cache/region-schema.mjs',
-})
-const { validate, validateStreets, validId } = await import(
-  '../.cache/region-schema.mjs'
-)
 const file = (dir, name) => {
   const path = join(dir, name),
     stat = lstatSync(path)
@@ -53,7 +47,8 @@ const dest = join(root, r.id)
 const files = {}
 if (r.area) {
   const streets = file(src, 'streets.json')
-  validateStreets(r, JSON.parse(streets))
+  const roads = JSON.parse(streets)
+  validateStreets(r, roads)
   const bin = file(src, 'town.bin')
   const district = JSON.parse(
     gunzipSync(bin, { maxOutputLength: 64 * 1024 ** 2 }),
@@ -84,6 +79,27 @@ if (r.area) {
       district[key].every((v) => v.length === n && v.every(Number.isFinite)),
       key + ' 数据错误',
     )
+  for (const [layer, min] of [
+    ['bridges', 4],
+    ['docks', 2],
+  ]) {
+    assert(
+      district[layer].every(
+        (path) =>
+          Array.isArray(path) &&
+          path.length >= min &&
+          path.every(
+            (xy) =>
+              Array.isArray(xy) && xy.length === 2 && xy.every(Number.isFinite),
+          ),
+      ),
+      layer + ' 路径数据错误',
+    )
+  }
+  for (const [name, bytes] of checkDetailPack(r, roads, (k) =>
+    k === 'town.bin' ? bin : file(src, k),
+  ))
+    files[name] = bytes
   const lanes = file(src, 'lanes.jpg')
   assert(
     lanes.readUInt16BE(0) === 0xffd8 &&

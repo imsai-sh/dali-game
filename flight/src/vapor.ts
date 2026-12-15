@@ -5,7 +5,7 @@ import { World } from './land'
 export class CloudBanks {
   mesh: T.InstancedMesh
   constructor(
-    scene: T.Scene,
+    scene: T.Scene | T.Group,
     vapor: T.Texture,
     u: Record<string, T.IUniform>,
     world: World,
@@ -14,16 +14,20 @@ export class CloudBanks {
       transparent: true,
       depthWrite: false,
       uniforms: { ...u, vapor: { value: vapor } },
+      defines: scene instanceof T.Group ? { STREET: 1 } : {},
       vertexShader: `
+        uniform float clock;
         varying vec2 coord;
         varying vec3 wp;
         varying float strength;
         void main(){
           coord=uv;
           vec4 pos=instanceMatrix*vec4(0.,0.,0.,1.);
-          float distanceToEye=length(pos.xyz-cameraPosition);
+          pos.xz+=vec2(620.*sin(clock*.008),-370.*sin(clock*.005));
+          vec3 offset=(modelMatrix*pos).xyz-cameraPosition;
+          float distanceToEye=length(offset);
           strength=instanceColor.r*smoothstep(390.,1300.,distanceToEye)*(1.-smoothstep(12700.,19700.,distanceToEye));
-          wp=pos.xyz;
+          wp=offset*mat3(modelMatrix);
           vec4 eye=viewMatrix*modelMatrix*pos;
           eye.xy+=position.xy*vec2(instanceMatrix[0].x,instanceMatrix[1].y);
           gl_Position=projectionMatrix*eye;
@@ -37,11 +41,15 @@ export class CloudBanks {
         uniform vec3 sun;
         void main(){
           vec3 density=texture2D(vapor,coord).rgb;
-          float nearSun=pow(max(0.,dot(normalize(wp-cameraPosition),sun)),4.);
+          float nearSun=pow(max(0.,dot(normalize(wp),sun)),4.);
           vec3 base=mix(vec3(.62,.738,.829),vec3(.67,.622,.656),evening);
           vec3 light=mix(vec3(1.,.998,.974),vec3(1.,.87,.722),evening);
           vec3 rgb=mix(base,light,1.-density.g*.76)+vec3(.17,.111,.064)*nearSun;
           gl_FragColor=vec4(rgb*(1.-.23*dusk),strength*density.r*density.b);
+          #ifdef STREET
+          gl_FragColor=sRGBTransferEOTF(gl_FragColor);
+          #include <colorspace_fragment>
+          #endif
         }`,
     })
     let seed = 7643
@@ -87,7 +95,7 @@ export class CloudBanks {
           y + size * (r() * 0.069 - 0.08 * Math.abs(off)),
           z + size * (r() - 0.5) * 0.5,
           size * (0.39 + 0.41 * r()),
-          size * (0.07 + 0.135 * r()),
+          size * (0.05 + 0.097 * r()),
           strength * (0.36 + r() * 0.61),
         )
       }
@@ -97,7 +105,7 @@ export class CloudBanks {
       const z = r() * 41500 - 20900,
         x = (i % 4 === 0 ? 1 : -1) * (6200 + r() * 7700) + z * 0.17
       const y = Math.max(960 + 580 * r(), world.floor(x, z) + 170)
-      tuft(x, y, z, 900 + r() * 2260, 0.21 + 0.27 * r())
+      tuft(x, y, z, 900 + r() * 2260, 0.11 + 0.19 * r())
     }
     tuft(-1230, 756, 4530, 1740, 0.35)
     tuft(-2800, 841, 4360, 1260, 0.23)
@@ -106,9 +114,5 @@ export class CloudBanks {
     tuft(1140, 1230, -9860, 2460, 0.3)
     tuft(-5200, 1260, 14840, 1950, 0.31)
     mesh.count = n
-  }
-  tick(t: number) {
-    this.mesh.position.x = 620 * Math.sin(t * 0.008)
-    this.mesh.position.z = -370 * Math.sin(t * 0.005)
   }
 }
