@@ -6,6 +6,7 @@ import { clamp, rad } from './land'
 export const el = <E extends HTMLElement = HTMLElement>(s: string) =>
   document.querySelector<E>(s)!
 const paths: Record<string, string> = {
+  house: 'M2 11 12 3l10 8M5 10v11h5v-7h4v7h5V10',
   pair: 'M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 6.5M17.5 13.5A5 5 0 0 1 22 19v1',
   music:
     'M9 18V5l12-2v13M9 18a3.5 2.7 0 1 1-7 0 3.5 2.7 0 1 1 7 0M21 16a3.5 2.7 0 1 1-7 0 3.5 2.7 0 1 1 7 0',
@@ -231,7 +232,21 @@ export class Panel {
           b.style.top = 50 + s.z / 600 + '%'
         } else {
           const label = document.createElement('small')
-          label.textContent = b.disabled ? '待解锁' : s.en
+          const ground = !b.disabled && !!(s.promenade || s.skim)
+          label.textContent = b.disabled
+            ? '待解锁'
+            : ground
+              ? s.skim
+                ? '贴水'
+                : '可降落'
+              : s.en
+          if (ground) {
+            label.className = 'walkable'
+            b.setAttribute(
+              'aria-label',
+              '飞往' + s.name + (s.skim ? '，贴水探索' : '，可降落'),
+            )
+          }
           b.append(label)
         }
         el(selector).appendChild(b)
@@ -247,14 +262,15 @@ export class Panel {
   }
   stats() {
     const p = this.p
-    compass((((p.yaw / rad) % 360) + 360) % 360)
+    if (el('#tape').clientWidth) compass((((p.yaw / rad) % 360) + 360) % 360)
     radar(p, this.chart, this.townChart, this.destination, this.peers)
     const here = stops[p.locality]
     el('#area').textContent = here.name
     el('#area-en').textContent = here.en
-    el('#height').textContent = Math.round(p.y - p.ground).toLocaleString(
-      'en-US',
-    )
+    el('#height').textContent = Math.max(
+      0,
+      Math.round(p.y - p.ground),
+    ).toLocaleString('en-US')
     el('#speed').textContent =
       p.flight && !p.paused
         ? '—'

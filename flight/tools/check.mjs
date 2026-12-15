@@ -2,12 +2,16 @@ import { readFileSync, mkdirSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { strict as assert } from 'node:assert'
 import { checkArt } from './art.test.mjs'
+import { checkDetails } from './detail.test.mjs'
+import { checkRanges } from './range.test.mjs'
+import { checkLandscapes } from './landscape.test.mjs'
+import { checkCity } from './city.test.mjs'
 import { checkShore } from './shore.test.mjs'
 import { build } from 'esbuild'
 mkdirSync('.cache', { recursive: true })
 await build({
   stdin: {
-    contents: `export {avatar} from './src/actors';export {resident} from './src/actors/resident';export {treeShape,roadside} from './src/shore/grove';export {neighborhood} from './src/shore/quarter';export {character,placeSeed} from './src/shore/style';export {handsetLayout,screenAction} from './src/handset';export * from './src/shore/residences';export * from './src/shore/physics';export {Travel} from './src/shore/travel';export {Route} from './src/shore/route';export {lots} from './src/shore/lots';export * from './src/regions.ts';export {Sky} from './src/sky.ts'; export * from './shared/flight.ts';export {Presence} from './src/presence.ts';export {Town} from './src/town.ts';export {catalogue,matches,closestStreet} from './src/explore.ts';export { World } from './src/land.ts'; export {Pilot,stops} from './src/pilot.ts'`,
+    contents: `export * from './src/shore/range';export {placements} from './src/shore/detail';export {avatar} from './src/actors';export {resident} from './src/actors/resident';export {cypressShape} from './src/shore/cypress';export {treeShape,roadside} from './src/shore/grove';export {neighborhood} from './src/shore/quarter';export {character,placeSeed} from './src/shore/style';export {handsetLayout,screenAction} from './src/handset';export * from './src/shore/residences';export * from './src/shore/physics';export {Travel} from './src/shore/travel';export {Route} from './src/shore/route';export {lots} from './src/shore/lots';export * from './src/regions.ts';export {Sky} from './src/sky.ts'; export * from './shared/flight.ts';export {Presence} from './src/presence.ts';export {Town} from './src/town.ts';export {catalogue,matches,closestStreet} from './src/explore.ts';export { World } from './src/land.ts'; export {Pilot,stops} from './src/pilot.ts'`,
     resolveDir: process.cwd(),
   },
   define: { 'import.meta.env.BASE_URL': '"/"' },
@@ -18,6 +22,7 @@ await build({
 })
 const {
   World,
+  Route,
   handsetLayout,
   screenAction,
   Pilot,
@@ -87,8 +92,12 @@ assert(!locked.visit(idx) && !locked.flyTo(idx))
 await loadRegions(['dali.longkan'], trial)
 assert(canEnter(stops[idx]))
 await loadRegions([], get)
+checkRanges(await import('../.cache/pilot.mjs'), world)
 await checkArt(await import('../.cache/pilot.mjs'))
 await checkShore(await import('../.cache/pilot.mjs'), world)
+await checkCity(await import('../.cache/pilot.mjs'), world)
+await checkDetails(await import('../.cache/pilot.mjs'), world)
+await checkLandscapes(await import('../.cache/pilot.mjs'), world)
 const p = new Pilot(world)
 const oldTown = stops.findIndex((r) => r.id === 'old-town')
 const lake = stops.findIndex((r) => r.id === 'erhai')
@@ -229,6 +238,12 @@ for (const [i, r] of stops.entries()) {
     assert.equal(p.locality, i, r.id + spot.name)
     const d = Math.hypot(p.x - spot.x, p.z - spot.z)
     assert(d <= 147.01)
+    const key = r.promenade?.arrivals?.[spot.id]
+    if (key) {
+      const [x, s] = r.promenade.scenes[key]
+      const [a, b] = new Route(r).world(x, s)
+      assert(Math.hypot(a - p.x, b - p.z) < 0.01, spot.name + ' 未抵达配置机位')
+    }
     assert(
       Math.abs(p.x + d * Math.sin(p.yaw) - spot.x) < 0.01,
       JSON.stringify({
@@ -366,7 +381,7 @@ globalThis.WebSocket = class {
     links.set(this.key, this)
   }
   send(s) {
-    packets.push(JSON.parse(s))
+    if (this.key !== null) packets.push(JSON.parse(s))
   }
   push(msg) {
     this.onmessage({ data: JSON.stringify({ t: 'sky', ...msg }) })
@@ -382,7 +397,12 @@ globalThis.removeEventListener = target.removeEventListener.bind(target)
 globalThis.window = globalThis
 globalThis.document = Object.assign(new EventTarget(), { hidden: false })
 globalThis.location = { href: 'http://localhost:4190/', protocol: 'http:' }
-stream.attach(new Sky(() => {}))
+const sky = new Sky(
+  () => {},
+  () => 'old-town',
+  () => {},
+)
+stream.attach(sky)
 let clock = 0
 function runMinute(moving, paused = false) {
   packets.length = 0
@@ -399,6 +419,11 @@ const main = links.get(cellAt(p.x, p.z))
 main.onopen()
 assert.equal(packets.length, 1)
 main.push({ self: 'a', reset: true, interval: 0 })
+const count = links.get(null)
+count.onopen()
+count.onmessage({ data: '{"total":11}' })
+assert.equal(sky.directory.total, 11)
+assert.equal(stream.remote.size, 0)
 const alone = runMinute(true)
 assert.equal(alone, 0)
 main.push({ interval: intervalFor(300), sample: true })
@@ -433,7 +458,9 @@ assert.equal(stream.remote.size, 1)
 p.x = 4020
 stream.tick(p, ++clock, false)
 assert.equal(packets.at(-1).x, p.x)
+assert.equal(links.get(null), count)
 stream.attach()
+assert.equal(sky.directory.total, undefined)
 assert.equal(links.size, 0)
 assert.equal(stream.remote.size, 0)
 console.log('跟随、手动接管、跨区接力通过。每分钟位置消息数（模拟 60 FPS）', {

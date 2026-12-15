@@ -1,3 +1,5 @@
+import { rangeFrame, rangeGeometry, valleyGeometry } from './shore/range'
+import type { Route } from './shore/route'
 import { lighting } from './sunlight'
 import { Districts } from './districts'
 import * as T from 'three'
@@ -60,7 +62,9 @@ vec3 atmosphere(vec3 rgb, vec3 p){
   float f=1.-exp(-dist*pow(max(.01,l*.00009),.39));
   float closeHaze=1.-exp(-.00027*max(0.,l-125.));
   float inDistrict=max(coverage(cameraPosition.xz,zoneA),coverage(cameraPosition.xz,zoneB));
-  f=max(f,closeHaze*inDistrict*(1.-smoothstep(350.,1100.,cameraPosition.y))*.86);
+  // A low mist over the streets should not wash out high ridges behind them.
+  float low=1.-smoothstep(130.,660.,p.y);
+  f=max(f,closeHaze*low*inDistrict*(1.-smoothstep(350.,1100.,cameraPosition.y))*.76);
   vec3 c=mix(rgb,mix(fog,vec3(.757,.799,.81),.37*inDistrict),f);
   return mix(c,skyLight(v/l),smoothstep(17500.,34000.,l));
 }
@@ -73,17 +77,15 @@ const vert = `varying vec3 wp;
 void main(){wp=(modelMatrix*vec4(position,1.)).xyz;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
 }`
-const ground = `
-uniform sampler2D occlusion,lanesA,lanesB;
-uniform vec2 origin;
-varying vec3 wp;
-void main(){
-  if(cameraPosition.y<0. && wp.y<0.5) discard;
+// Both renderers sample the same elevation, satellite, relief and shadow
+// textures in the map frame. Colours here are display-referred, as in flight.
+const surface = `
+vec3 surface(vec3 wp,out vec3 N,out vec3 extra,out float sky,out float town,out float m){
   vec2 uv=wp.xz/size+.5;
   vec3 rgb=texture2D(aerial,uv).rgb;
   vec3 n=texture2D(normalMap,wp.xz/98304.+.5).rgb;
-  vec3 N=normalize(vec3((.502-n.r)*3.54,1.,(.502-n.g)*3.54));
-  float m=noiseT(wp.xz*.00034);
+  N=normalize(vec3((.502-n.r)*3.54,1.,(.502-n.g)*3.54));
+  m=noiseT(wp.xz*.00034);
   float fine=noiseT(wp.xz*.0011);
   float terrainVar=noiseT(wp.xz*.000023);
   vec3 edge=mix(vec3(.124,.204,.177),vec3(.348,.365,.258),m*.4+terrainVar*.6);
@@ -93,8 +95,8 @@ void main(){
   float bright=smoothstep(.15,.63,rgb.g);
   float forest=(1.-bright)*smoothstep(.0,.095,rgb.g-rgb.r+.045);
   rgb=mix(rgb,rgb*vec3(1.25,1.24,1.02),forest);
-  vec3 extra=texture2D(detailTex,mat2(.95,-.32,.32,.95)*wp.xz/1170.).rgb;
-  float town=texture2D(habitat,uv).r;
+  extra=texture2D(detailTex,mat2(.95,-.32,.32,.95)*wp.xz/1170.).rgb;
+  town=texture2D(habitat,uv).r;
   float orchard=smoothstep(.11,.51,forest)*.84;
   float tilled=(1.-orchard)*(1.-town);
   float grainDetail=(extra.g-.45)*.73;
@@ -109,7 +111,7 @@ void main(){
   vec3 occ=texture2D(shadowTex,wp.xz/98304.+.5).rgb;
   float exposed=1.-mix(mix(occ.r,occ.g,evening),occ.b,dusk);
   rgb=mix(vec3(.043,.075,.11),rgb,1.08);
-  float sky=clouds(wp.xz);
+  sky=clouds(wp.xz);
   float light=max(dot(N,sun),0.);
   float sunlit=smoothstep(-.09,.73,dot(N,sun));
   vec3 shade=mix(vec3(.32,.407,.535),vec3(.423,.56,.656),N.y);
@@ -120,7 +122,121 @@ void main(){
   rgb+=vec3(.011,.023,.053)*(1.-sunlit*cloudLight);
   rgb=mix(rgb,rgb*vec3(.73,.88,1.2)+vec3(.005,.011,.034),.35*forest);
   rgb+=vec3(.09,.045,.012)*bright*cloudLight*(1.-forest);
+  // Clear winter light on the east face of Cangshan. The DEM is in metres
+  // above Erhai. Snow is an art-directed layer, not a weather observation.
+  float asl=wp.y+1965.5;
+  float mountain=smoothstep(2130.,2460.,asl);
+  float slope=1.-N.y;
+  float cut=smoothstep(.042,.336,slope);
+  float gully=clamp((.94-n.b)*4.,0.,1.);
+  float flake=mix(m,fine,.35);
+  float stone=noiseT(wp.xz*vec2(.00013,.000064)+wp.y*.000047);
+  float drift=noiseT(wp.zx*.000047+vec2(.347,.629));
+  float cover=asl+225.*(terrainVar-.5)+145.*(stone-.5);
+  float warmLight=smoothstep(-.26,.84,dot(N,sun));
+  float relief=clamp(.54*warmLight+.33*cloudLight+.15*sky,0.,1.);
+  // Evergreen in the lower gullies, fir to russet scrub and exposed rock.
+  vec3 pine=rgb*vec3(.72,.66,.89)+vec3(.022,.045,.105);
+  pine=mix(pine,vec3(.033,.094,.172)+.53*pine,.58*(1.-sky));
+  vec3 heath=mix(vec3(.16,.144,.159),vec3(.51,.389,.265),relief);
+  heath*=.83+.36*terrainVar;
+  vec3 crag=mix(vec3(.105,.129,.19),vec3(.57,.522,.462),relief);
+  crag*=.63+.47*stone+.3*flake;
+  float outcrop=smoothstep(.28,.81,cut+.28*(stone-.5)+.33*(drift-.5));
+  outcrop=max(outcrop,smoothstep(3510.,4070.,cover)*.83);
+  vec3 alpine=mix(pine,heath,smoothstep(3140.,3600.,cover));
+  alpine=mix(alpine,crag,outcrop*smoothstep(2540.,3200.,asl));
+  alpine*=.79+.23*flake+.21*drift-.19*gully;
+  // Snow collects in sheltered folds and breaks on steep, exposed rock.
+  // Sample filtered world-space fields so the pattern stays put in motion.
+  float shelter=clamp(.76*gully-.83*smoothstep(.19,.46,slope)-.26*N.z,-1.,1.);
+  float load=cover-3500.+370.*shelter+455.*(drift-.5)+705.*(flake-.5)+470.*(stone-.5);
+  float edgeWidth=47.+min(85.,fwidth(asl)*1.7);
+  float snow=smoothstep(-edgeWidth,edgeWidth,load)*(1.-.95*smoothstep(.127,.377,slope));
+  vec3 ice=mix(vec3(.463,.594,.766),vec3(1.08,1.042,.981),smoothstep(.1,.78,relief));
+  // Local contrast from the filtered shrub/rock detail atlas. Exposed
+  // islands remain visible in snow even right at the crest.
+  float scrub=.57*extra.g+.17*m+.26*flake;
+  float islands=smoothstep(.544,.675,scrub+.11*(terrainVar-.5));
+  ice*=.71+.15*stone+.31*scrub;
+  snow*=1.-.61*islands;
+  // Thin rock ribs peeking through snow on the upper faces.
+  snow*=1.-.79*smoothstep(.08,.24,slope)*smoothstep(.51,.69,.6*stone+.4*drift);
+  vec3 late=mix(vec3(1.),vec3(1.19,.88,.79),evening);
+  alpine=mix(alpine,ice,snow)*late;
+  rgb=mix(rgb,alpine,mountain);
   rgb=mix(rgb,rgb*vec3(.52,.6,.75)+vec3(.025,.012,.07),dusk);
+  return rgb;
+}
+`
+const rangeVertex = `
+varying vec3 wp,delta;
+#ifdef FOOTHILLS
+attribute vec4 site;
+attribute float tone;
+uniform vec2 center;
+varying float value;
+#endif
+void main(){
+  wp=position;
+  #ifdef FOOTHILLS
+    vec2 v=normalize(center-site.xz);
+    vec2 front=mat2(.94,.342,-.342,.94)*v;
+    vec2 side=vec2(front.y,-front.x);
+    wp=site.xyz;
+    wp.xz+=(side*position.x+front*position.z*.61)*(7.+site.w*3.);
+    wp.y+=position.y*(6.+site.w*5.);
+    value=tone*(.74+.23*site.w);
+  #endif
+  vec4 local=modelMatrix*vec4(wp,1.);
+  delta=(local.xyz-cameraPosition)*mat3(modelMatrix);
+  gl_Position=projectionMatrix*viewMatrix*local;
+}`
+const rangeFragment = `
+varying vec3 wp,delta;
+#ifdef FOOTHILLS
+varying float value;
+#endif
+void main(){
+  #ifdef FOOTHILLS
+    vec3 rgb=value*mix(vec3(.99,.97,.925),vec3(.63,.62,.74),dusk);
+  #else
+    vec3 N,extra;
+    float sky,town,m;
+    vec3 rgb=surface(wp,N,extra,sky,town,m);
+    // From the summit and inland streets Erhai lies below the street deck.
+    // Use the measured lake mask, not a plane at the local pond elevation.
+    float lake=smoothstep(.195,.38,texture2D(shore,wp.xz/size+.5).r);
+    vec3 water=mix(vec3(.115,.361,.501),vec3(.079,.137,.259),dusk);
+    rgb=mix(rgb,water*(.8+.35*sky),lake*(1.-smoothstep(0.,1.,wp.y)));
+  #endif
+  float d=length(delta);
+  vec3 ray=delta/max(1.,d);
+  float valley=1.-smoothstep(100.,980.,wp.y);
+  float haze=1.-exp(-d*(.000024+.000052*valley));
+  float lowland=(1.-smoothstep(100.,490.,wp.y))*(1.-smoothstep(470.,1520.,wp.y-delta.y));
+  haze=max(haze,.49*lowland*smoothstep(320.,1800.,d));
+  float backlight=pow(max(0.,dot(sun,ray)),5.);
+  vec3 air=mix(vec3(.327,.54,.844),vec3(.93,.669,.534),evening);
+  air=mix(air,vec3(.38,.426,.617),dusk);
+  air+=vec3(.215,.12,.081)*backlight;
+  vec3 mist=mix(vec3(.468,.619,.751),vec3(.952,.731,.57),evening);
+  air=mix(air,mix(mist,vec3(.414,.452,.62),dusk),valley);
+  air=mix(air,mix(vec3(.567,.669,.737),vec3(.386,.437,.606),dusk),lowland*(1.-smoothstep(1000.,3340.,d)));
+  rgb=mix(rgb,air,haze);
+  rgb=mix(rgb,air,smoothstep(17200.,28800.,d)*.7);
+  gl_FragColor=sRGBTransferEOTF(vec4(rgb,1.));
+  #include <colorspace_fragment>
+}`
+const ground = `
+uniform sampler2D occlusion,lanesA,lanesB;
+uniform vec2 origin;
+varying vec3 wp;
+void main(){
+  if(cameraPosition.y<0. && wp.y<0.5) discard;
+  vec3 N,extra;
+  float sky,town,m;
+  vec3 rgb=surface(wp,N,extra,sky,town,m);
   float localShade=texture2D(occlusion,(wp.xz-origin)/6144.+.5).r;
   rgb*=1.-localShade*.68*(1.-smoothstep(1830.,2840.,length(wp-cameraPosition)));
   // Lights are surface-locked and mipmapped, for a stable line of windows at dusk.
@@ -195,7 +311,7 @@ export class Scenery {
   lastX = 1e9
   lastZ = 0
   frame = 0
-  constructor(atlas: Atlas) {
+  constructor(private atlas: Atlas) {
     const { aerial, normal, grain, azure, gold, shore, world } = atlas
     const u = (this.uniforms = {
       canopy: { value: atlas.canopy },
@@ -241,7 +357,7 @@ export class Scenery {
       new T.ShaderMaterial({
         uniforms: u,
         vertexShader: vert,
-        fragmentShader: common + ground,
+        fragmentShader: common + surface + ground,
         side: T.DoubleSide,
       }),
     )
@@ -266,6 +382,53 @@ export class Scenery {
     this.districts = new Districts(world, this.villages, u, common)
     this.banks = new CloudBanks(this.scene, atlas.vapor, u, world)
   }
+  range(route: Route) {
+    const frame = rangeFrame(route)
+    const compact = matchMedia('(pointer: coarse)').matches
+    const terrain = new T.Mesh(
+      rangeGeometry(route, this.atlas.world, compact),
+      new T.ShaderMaterial({
+        uniforms: this.uniforms,
+        vertexShader: rangeVertex,
+        fragmentShader: common + surface + rangeFragment,
+      }),
+    )
+    frame.add(terrain)
+    if (route.config.city?.setting !== 'summit') {
+      const sites = valleyGeometry(
+        route,
+        this.atlas.world,
+        terrain.geometry,
+        compact,
+      )
+      const valley = new T.Mesh(
+        sites,
+        new T.ShaderMaterial({
+          uniforms: {
+            ...this.uniforms,
+            center: { value: new T.Vector2(...route.config.anchor) },
+          },
+          defines: { FOOTHILLS: 1 },
+          vertexShader: rangeVertex,
+          fragmentShader: common + rangeFragment,
+          side: T.DoubleSide,
+        }),
+      )
+      valley.frustumCulled = false
+      frame.add(valley)
+    }
+    new CloudBanks(frame, this.atlas.vapor, this.uniforms, this.atlas.world)
+    return frame
+  }
+  light(t: number, day: number) {
+    const u = this.uniforms
+    const angle = [-42, -51, -73][day] * rad,
+      alt = [0.406, 0.122, 0.052][day]
+    u.sun.value.set(Math.sin(angle), alt, -Math.cos(angle)).normalize()
+    u.clock.value = t
+    u.evening.value = day === 0 ? 0 : 1
+    u.dusk.value = day === 2 ? 1 : 0
+  }
   draw(
     renderer: T.WebGLRenderer,
     cam: T.PerspectiveCamera,
@@ -278,12 +441,6 @@ export class Scenery {
     const m = this.mirrorCam,
       u = this.uniforms,
       pos = cam.position
-    const angle = [-42, -51, -73][day] * rad,
-      alt = [0.406, 0.122, 0.052][day]
-    u.sun.value.set(Math.sin(angle), alt, -Math.cos(angle)).normalize()
-    u.clock.value = t
-    u.evening.value = day === 0 ? 0 : 1
-    u.dusk.value = day === 2 ? 1 : 0
     if (
       this.districts.tick(renderer, pos, day, yaw, t) ||
       Math.hypot(this.lastX - pos.x, this.lastZ - pos.z) > 320
@@ -295,7 +452,6 @@ export class Scenery {
       this.lastZ = pos.z
     }
     this.villages.tick(t, pos)
-    this.banks.tick(t)
     if (this.frame++ % 2 === 0) {
       m.copy(cam)
       m.position.y = -pos.y

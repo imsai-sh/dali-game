@@ -29,9 +29,65 @@ export async function checkShore(
     base = lots(r, pack)
   assert.deepEqual(lots(r, pack), base)
   assert.equal(base.plans.length, pack.plans.length)
-  assert(
-    base.shops.length > 55 && base.pleins.length > 30 && base.lanes.length > 90,
+  const alternate = lots(
+    new Route({ ...region, promenade: { ...q, architecture: undefined } }),
+    pack,
   )
+  assert(alternate.shops.every((b) => !b.facade))
+  assert.deepEqual(
+    base.shops.map((b) => ({ ...b, facade: undefined })),
+    alternate.shops,
+  )
+  assert.equal(new Set(base.shops.map((b) => b.facade.family)).size, 5)
+  assert.equal(new Set(base.shops.map((b) => b.facade.roof)).size, 3)
+  assert(
+    base.plans.find((b) => b.id === q.waterfront.design.wharfHouse)?.lakeside,
+  )
+  assert(
+    base.homes.some((b) => b.site?.lakeside) &&
+      base.homes.some((b) => !b.lakeside),
+  )
+  assert.throws(() =>
+    validate(
+      { ...region, promenade: { ...q, architecture: 'unknown' } },
+      region.id,
+    ),
+  )
+  const legacy = new Route({
+    ...region,
+    promenade: { ...q, waterfront: undefined },
+  })
+  const oldLots = lots(legacy, pack)
+  assert(
+    oldLots.shops.length > 55 &&
+      oldLots.pleins.length > 30 &&
+      oldLots.lanes.length > 90,
+  )
+  assert(r.survey && !legacy.survey)
+  const allowed = oldLots.shops.filter(
+    (b) => !r.survey.inPark(b.x + b.depth / 2, b.s),
+  )
+  assert.deepEqual(base.shops, allowed)
+  assert.equal(base.pleins.length, allowed.filter((b) => b.yard).length)
+  assert(base.lanes.length > 90 && allowed.length < oldLots.shops.length)
+  assert(base.homes.every((h) => !r.survey.inPark(h.x, h.s)))
+  assert(base.plans.every((p) => p.outline.every(([x, s]) => x >= r.shore(s))))
+  assert.throws(() =>
+    validate(
+      {
+        ...region,
+        promenade: { ...q, waterfront: { ...q.waterfront, openWater: [] } },
+      },
+      region.id,
+    ),
+  )
+  assert.equal(r.survey.trees.length, 16)
+  for (const { id, x, s } of r.survey.trees) {
+    const [, u, v] = q.waterfront.trees.find((t) => t[0] === id)
+    const [a, b] = r.world(x, s)
+    assert(Math.hypot(a - u, b - v) < 1e-6)
+    assert(!base.copse.some((t) => Math.hypot(t.x - x, t.s - s) < 4))
+  }
   assert(r.length > 1300 && r.length < 1350)
   assert.throws(() =>
     validate({ ...region, promenade: { ...q, bank: [] } }, region.id),
@@ -61,6 +117,33 @@ export async function checkShore(
   await initPhysics()
   const physics = new Physics(r)
   physics.populate(base)
+  for (const { x, s, h, depth, facade } of base.shops) {
+    const roof = physics.support(x + depth / 2, s, 40)
+    assert(
+      Math.abs(roof - (h + facade.rise)) < 0.03,
+      'roof ' + s + ' ' + roof + ' vs ' + (h + facade.rise),
+    )
+    for (const y of facade.balconies) {
+      assert(
+        Math.abs(
+          physics.support(x - facade.projection * 0.55, s, y + 0.6) - y,
+        ) < 0.03,
+      )
+    }
+  }
+  const { survey } = r
+  assert.equal(physics.surface(...survey.lookout).name, '观景台')
+  assert.equal(physics.surface(...survey.wallPoint(0, 4)).name, '古渡广场')
+  const across = (u, y) => {
+    const [x, s] = survey.wallPoint(u, 2),
+      a = survey.wall[2]
+    return physics.ray(x, y, s, -Math.cos(a), 0, Math.sin(a), 4)
+  }
+  assert(across(0, 0.65) < 2 && across(0, 0.65) > 1)
+  for (const u of [-4.7, 4.7]) {
+    assert.equal(across(u, 0.65), 4)
+    assert(across(u, 3.6) < 2)
+  }
   const p = new Pilot(world),
     travel = new Travel(p, r, () => {}, physics)
   const step = (dt = 1 / 60) => {

@@ -1,3 +1,5 @@
+import type { LakeInn } from './inn'
+
 // Coordinates along the shop depth and along the street, before the facade
 // shear. Both the mesher and Rapier consume these same solid parts.
 export type Shop = {
@@ -9,6 +11,8 @@ export type Shop = {
   h: number
   i: number
   label: string
+  side?: number
+  facade?: LakeInn
   yard: boolean
   arcade: boolean
 }
@@ -21,11 +25,20 @@ export type Part = {
   bottom: number
   top: number
 }
+// Measured along a street-facing wall from the jamb to the party wall.
+// Both the masonry and the clear shop glass use this opening.
+export function displayBay(length: number) {
+  const start = 0.235,
+    end = length - 0.44
+  return { start, end, bottom: 0.41, top: 2.775, depth: 0.135 }
+}
+export function entrance(shop: Shop) {
+  return shop.i % 3 === 1 ? 0.66 : ((shop.width - 0.62) / 3 - 0.36) / 2
+}
 export function room(shop: Shop) {
   const passage = shop.yard || shop.arcade
-  const half = shop.width / 2,
-    span = (shop.width - 0.62) / 3
-  const gap = shop.i % 3 === 1 ? 0.66 : (span - 0.36) / 2
+  const half = shop.width / 2
+  const gap = entrance(shop)
   const parts: Part[] = []
   function add(
     kind: Part['kind'],

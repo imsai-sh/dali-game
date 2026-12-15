@@ -7,17 +7,21 @@ export function handsetLayout(width: number, height: number, touch: boolean) {
 
 export function watchHandset(game: HTMLElement, rotate: HTMLDialogElement) {
   const touch = matchMedia('(any-pointer: coarse)')
+  const fine = matchMedia('(any-pointer: fine)')
   const house = game.querySelector<HTMLElement>('#house-action')!
-  const where = game.querySelector<HTMLElement>('#where')!
+  const dock = game.querySelector<HTMLElement>('#mode')!
   const climb = game.querySelector<HTMLElement>('#climb')!
+  const mapPane = game.querySelector<HTMLElement>('#map-pane')!
+  const place = game.querySelector<HTMLElement>('#place')!
+  const actions = place.querySelector<HTMLElement>('.actions')!
   let current: ReturnType<typeof handsetLayout> | undefined
   let onChange = () => {}
   const update = () => {
-    const next = handsetLayout(
-      innerWidth,
-      innerHeight,
-      touch.matches || navigator.maxTouchPoints > 0,
-    )
+    // Touchscreen laptops can also have a mouse or trackpad.
+    const touchOnly =
+      !fine.matches && (touch.matches || navigator.maxTouchPoints > 0)
+    game.classList.toggle('keyboard', !touchOnly)
+    const next = handsetLayout(innerWidth, innerHeight, touchOnly)
     if (next === current) return
     current = next
     const wide = next === 'landscape'
@@ -25,7 +29,10 @@ export function watchHandset(game: HTMLElement, rotate: HTMLDialogElement) {
     // Move the original control so the door action, focus and label stay
     // connected to the same travel state, with no duplicate tap handler.
     if (wide) climb.prepend(house)
-    else if (house.parentElement !== where) where.append(house)
+    else if (house.parentElement !== dock) dock.prepend(house)
+    // Keep the selected destination reachable without scrolling past the list.
+    const actionPane = wide ? mapPane : place
+    if (actions.parentElement !== actionPane) actionPane.append(actions)
     if (next === 'portrait') {
       if (!rotate.open) rotate.showModal()
     } else if (rotate.open) rotate.close()
@@ -36,6 +43,7 @@ export function watchHandset(game: HTMLElement, rotate: HTMLDialogElement) {
   window.addEventListener('resize', update)
   window.addEventListener('pageshow', update)
   touch.addEventListener('change', update)
+  fine.addEventListener('change', update)
   return {
     get landscape() {
       return current === 'landscape'

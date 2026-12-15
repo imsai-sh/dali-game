@@ -6,6 +6,9 @@ import {
   range,
   type Track,
 } from '../shared/flight'
+import { grid, pageSize } from '../shared/directory'
+import { stops, canEnter } from './regions'
+import type { Travel } from './shore/travel'
 import { Presence } from './presence'
 import type { Pilot } from './pilot'
 import { avatar, lighting, type Rig } from './actors'
@@ -50,8 +53,10 @@ export class Companions {
   readonly modal = el<HTMLDialogElement>('#companions')
   private peers = new Map<string, Peer>()
   private status: Status = '连接中'
-  private self = ''
   private solo = false
+  private sky?: Sky
+  private finding = false
+  private displayed = ''
   private action = el('#friends span:last-child')
   private toggle = el('#solo-flight')
   private retry = el('#retry-sky')
@@ -64,6 +69,7 @@ export class Companions {
     private p: Pilot,
     scene: T.Group,
     private changed: () => void,
+    private travel: () => Travel | undefined,
   ) {
     this.network = new Presence(changed)
     const { sun, fill } = lighting()
@@ -73,7 +79,20 @@ export class Companions {
     el('#friends').onclick = () => {
       p.clear()
       this.modal.showModal()
+      this.sky?.directory.watch(0)
       this.updateList()
+    }
+    this.modal.addEventListener('close', () => {
+      this.sky?.directory.watch(-1)
+      this.list.replaceChildren()
+      this.displayed = ''
+    })
+    for (const direction of [-1, 1]) {
+      el(direction < 0 ? '#previous-page' : '#next-page').onclick = () => {
+        const directory = this.sky?.directory
+        if (directory?.page)
+          directory.watch(directory.page.offset + direction * pageSize)
+      }
     }
     this.toggle.onclick = () => {
       this.setSolo(!this.solo)
@@ -100,20 +119,87 @@ export class Companions {
   private setSolo(solo: boolean) {
     this.solo = solo
     this.status = '连接中'
-    this.self = ''
-    if (this.p.following) this.p.manual()
-    this.network.attach(
-      solo
-        ? undefined
-        : new Sky((s, id) => {
+    if (this.p.following || this.p.flight?.target?.meet) this.p.manual()
+    this.sky = solo
+      ? undefined
+      : new Sky(
+          (s) => {
             this.status = s
-            this.self = id
             this.updateList()
             this.changed()
-          }),
-    )
+          },
+          () => stops[this.p.locality].id,
+          () => this.updateList(),
+        )
+    this.network.attach(this.sky)
+    if (this.modal.open) this.sky?.directory.watch(0)
     this.updateList()
     this.changed()
+  }
+  // Resolve the coarse cell only when requested. Once we arrive the same
+  // nearby feed that animates the scene can guide a safe final approach.
+  private async find(id: string, retry = false) {
+    const sky = this.sky
+    if (!sky || this.finding) return
+    const before = this.p.flight
+    this.finding = true
+    this.list.setAttribute('aria-busy', 'true')
+    const cell = await sky.directory.find(id)
+    this.finding = false
+    this.list.removeAttribute('aria-busy')
+    if (
+      this.sky !== sky ||
+      (!retry && !this.modal.open) ||
+      this.p.flight !== before ||
+      (retry && (this.p.speed || this.p.cruise || this.modal.open))
+    )
+      return
+    const k = stops.findIndex((r) => r.id === cell?.area && canEnter(r))
+    if (!cell || k < 0) {
+      const text = !cell
+        ? '暂时没找到对方，可能已经离开了'
+        : '这个地点暂时还不能前往'
+      if (this.modal.open) el('#sky-hint').textContent = text
+      else notify(text)
+      return
+    }
+    const exact = this.network.remote.get(id)
+    const near = exact && !exact.distant ? exact : undefined
+    const x = near?.x ?? cell.x * grid
+    const z = near?.z ?? cell.z * grid
+    const travel = this.travel()
+    travel?.cancel()
+    if (this.modal.open) this.modal.close()
+    if (near && range(this.p, near) < 160 && travel?.meet(near)) {
+      this.changed()
+      return
+    }
+    if (
+      this.p.flyTo(k, {
+        meet: id,
+        retry,
+        x,
+        z,
+        name: stops[k].name,
+        angle: 0,
+        heading: near?.yaw ?? Math.atan2(x - this.p.x, this.p.z - z),
+        elevation: near?.y ?? cell.y * grid,
+      })
+    )
+      notify('去' + stops[k].name + '找他')
+    this.changed()
+  }
+  arrived(id: string, retry: boolean) {
+    const other = this.network.remote.get(id)
+    if (other && !other.distant) {
+      if (this.travel()?.meet(other)) return
+      if (this.p.follow(id, '同伴', other)) {
+        notify('已靠近同伴，转向即可自由飞行')
+        return
+      }
+    }
+    if (!retry) void this.find(id, true)
+    else notify('对方移动了，已在附近悬停')
   }
   private follow(id: string) {
     const s = this.network.remote.get(id)
@@ -137,13 +223,14 @@ export class Companions {
   }
   private updateList() {
     const online = this.status === '已连接' && !this.solo
-    const near = [...this.network.remote].filter(
-      ([, s]) => !s.distant && range(this.p, s) <= namedRange,
-    )
+    const dir = this.sky?.directory
+    const total = dir?.total
     const text = this.solo
       ? '独自飞行'
       : online
-        ? '附近 · ' + near.length + ' 人'
+        ? total === undefined
+          ? '已联机'
+          : total + ' 人在玩'
         : this.status === '连接失败'
           ? '暂时离线'
           : this.status
@@ -151,46 +238,76 @@ export class Companions {
     if (!this.modal.open) return
     this.toggle.textContent = this.solo ? '回到共享世界' : '独自飞行'
     this.toggle.classList.toggle('primary', this.solo)
-    this.retry.hidden = this.solo || this.status !== '连接失败'
+    this.retry.hidden =
+      this.solo ||
+      (this.status !== '连接失败' && !(online && total === undefined))
     el('#connection').textContent = this.solo
       ? '独自飞行中'
       : online
-        ? '云上大理  ·  你是' + nameOf(this.self)
+        ? '你在 ' + stops[this.p.locality].name
         : this.status
+    const page = online ? dir?.page : undefined
+    const rows = page?.places.map(([id, area]) => {
+      const peer = this.network.remote.get(id)
+      return {
+        id,
+        area,
+        near: !!peer && !peer.distant && range(this.p, peer) <= namedRange,
+      }
+    })
+    const key = JSON.stringify([
+      this.solo,
+      online,
+      total,
+      page?.offset,
+      rows,
+      this.p.following?.id,
+    ])
+    if (key === this.displayed) return
+    this.displayed = key
     el('#sky-hint').textContent = this.solo
-      ? '你已断开联机，其他旅人看不到你。'
+      ? '你已断开联机，其他玩家看不到你。'
       : online
-        ? '只共享游戏内的位置、造型和移动状态。转向即可退出跟随。'
+        ? '只显示游戏地点。独自飞行时，其他人看不到你。'
         : '网络恢复前可以继续自由探索。'
-    const ids = new Set(near.map(([id]) => id))
-    for (const b of this.list.querySelectorAll('button'))
-      if (!ids.has(b.dataset.id!)) b.remove()
-    if (!near.length || !online) {
-      this.list.textContent = online ? '周围 2 公里内暂时没有其他旅人。' : ''
+    const pages = el('#pages')
+    pages.hidden = !page || !total || total - 1 <= pageSize
+    if (page && total && !pages.hidden) {
+      el('#pages span').textContent =
+        page.offset / pageSize + 1 + ' / ' + Math.ceil((total - 1) / pageSize)
+      el<HTMLButtonElement>('#previous-page').disabled = page.offset === 0
+      el<HTMLButtonElement>('#next-page').disabled =
+        page.offset + pageSize >= total - 1
+    }
+    if (!rows?.length) {
+      this.list.textContent = !online
+        ? ''
+        : !page
+          ? '正在找大家…'
+          : '暂时只有你在玩，去湖边逛逛吧。'
       return
     }
-    if (!this.list.childElementCount) this.list.replaceChildren()
-    for (const [id, s] of near) {
-      let btn = this.list.querySelector<HTMLButtonElement>(
-        '[data-id="' + id + '"]',
-      )
-      if (!btn) {
-        btn = document.createElement('button')
-        btn.dataset.id = id
-        btn.append(
-          document.createTextNode(nameOf(id)),
-          document.createElement('span'),
-        )
-        btn.onclick = () => this.follow(id)
-        this.list.append(btn)
+    const fragment = document.createDocumentFragment()
+    for (const { id, area, near } of rows) {
+      const region = stops.find((r) => r.id === area)
+      const row = document.createElement('div')
+      const location = document.createElement('strong')
+      location.textContent = region?.name ?? '未知地点'
+      row.append(location)
+      if (near) {
+        const follow = document.createElement('button')
+        follow.textContent = this.p.following?.id === id ? '取消跟随' : '跟随'
+        follow.onclick = () => this.follow(id)
+        row.append(follow)
       }
-      btn.querySelector('span')!.textContent =
-        motionNames[s.mode ?? 'fly'] +
-        ' · ' +
-        distance(range(this.p, s)) +
-        ' · ' +
-        (this.p.following?.id === id ? '取消跟随' : '跟随 ↗')
+      const go = document.createElement('button')
+      go.textContent = '去找他'
+      go.disabled = !region || !canEnter(region)
+      go.onclick = () => void this.find(id)
+      row.append(go)
+      fragment.append(row)
     }
+    this.list.replaceChildren(fragment)
   }
   private create(id: string, s: Track, simple: boolean) {
     const rig = avatar(s.skin, simple)

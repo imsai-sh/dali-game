@@ -35,6 +35,8 @@ export type Street = {
   suspend: () => void
   dispose: () => void
   physics: import('./physics').Physics
+  landmarks: ReturnType<typeof import('./detail').placements>
+  gates?: { name?: string; x: number; s: number }[]
   chunks: Map<number, T.Group>
   meta: Record<string, number>
 }
@@ -45,4 +47,6 @@ export function createStreet(
   data: Uint8Array,
   skyMap: T.Texture,
   surfaces: Record<string, T.Texture>,
+  assets: Map<string, T.Group>,
+  range: T.Group,
 ): Street

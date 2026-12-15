@@ -24,6 +24,21 @@ export class World {
       mix(mix(m[a], m[a + 1], t), mix(m[a + 2049], m[a + 2050], t), j % 1)
     )
   }
+  // Ground tiles are split along the other two corners of each 48 m
+  // cell. Use the rendered triangles, not the bilinear cruise estimate.
+  surface(x: number, z: number) {
+    const i = 48 * Math.floor(x / 48),
+      j = 48 * Math.floor(z / 48)
+    const u = (x - i) / 48,
+      v = (z - j) / 48
+    const b = this.level(i + 48, j),
+      c = this.level(i, j + 48)
+    const y =
+      u + v <= 1
+        ? this.level(i, j) * (1 - u - v) + b * u + c * v
+        : this.level(i + 48, j + 48) * (u + v - 1) + b * (1 - v) + c * (1 - u)
+    return Math.max(0, y)
+  }
   floor(x: number, z: number) {
     return Math.max(this.level(x, z), 0)
   }

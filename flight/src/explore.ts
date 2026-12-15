@@ -208,21 +208,32 @@ export class Explorer {
   private focus = ''
 
   region!: Region
-  private picker = el<HTMLSelectElement>('#area-switch')
+  private areas = new Map<Region, HTMLInputElement>()
   constructor(
     private p: Pilot,
     initial: Region,
     private fly: (place: Place, r: Region) => void,
   ) {
-    for (const r of stops)
-      if (r.streets && canEnter(r)) this.picker.add(new Option(r.name, r.id))
-    this.use(initial)
-    this.picker.onchange = () => {
-      const r = stops.find((r) => r.id === this.picker.value)!
-      this.use(r)
-      this.update()
-      this.reveal()
+    const picker = el('#area-switch')
+    for (const r of stops) {
+      if (!r.streets || !canEnter(r)) continue
+      const label = document.createElement('label')
+      const radio = document.createElement('input')
+      radio.type = 'radio'
+      radio.name = 'explore-region'
+      radio.value = r.id
+      radio.onchange = () => {
+        this.use(r)
+        this.update()
+        this.reveal()
+      }
+      const name = document.createElement('span')
+      name.textContent = r.name
+      label.append(radio, name)
+      picker.append(label)
+      this.areas.set(r, radio)
     }
+    this.use(initial)
     try {
       this.saved = new Set(JSON.parse(localStorage.getItem(storeKey) || '[]'))
     } catch {}
@@ -263,7 +274,8 @@ export class Explorer {
   use(r: Region) {
     if (r === this.region || !r.streets || !canEnter(r)) return
     this.region = r
-    this.picker.value = r.id
+    const active = this.areas.get(r)
+    if (active) active.checked = true
     this.chart = streetLayer(r.streets, r)
     this.places = catalogue(r.streets, r)
     this.route = r.route ?? []
@@ -340,7 +352,7 @@ export class Explorer {
       )
     this.list.replaceChildren()
     if (!filtered.length) {
-      el('#place').hidden = true
+      el('#place').hidden = el('#explorer .actions').hidden = true
       this.list.textContent = text
         ? '这里没有匹配的地点，试试街道名或换个区域。'
         : this.filter === '想去'
@@ -390,7 +402,9 @@ export class Explorer {
       .forEach((b, i) =>
         b.setAttribute('aria-pressed', String(this.found[i] === s)),
       )
-    el('#place').hidden = false
+    el('#place').hidden = el('#explorer .actions').hidden = false
+    el('#fly-label').textContent = '飞到' + (s.short ?? s.name)
+    el('#takeoff').setAttribute('aria-label', '飞到' + s.name)
     el('#place h4').textContent = s.name
     el('#about').textContent = s.about
     const fav = this.saved.has(s.id),

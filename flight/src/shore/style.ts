@@ -1,3 +1,4 @@
+import { rgb, type Finishes } from './detail'
 import type { Route } from './route'
 import { stream } from './route'
 
@@ -37,31 +38,55 @@ const families = [
   [0xdccbb2, 0x483632, 0x966445, 0x524f4d, 3.58, 0.69],
   [0xede9de, 0x534839, 0x857359, 0x505856, 2.5, 0.55],
 ]
-export function character(seed: number, storefront = false) {
+export function character(
+  seed: number,
+  storefront = false,
+  lakeside = false,
+  finish?: Finishes,
+) {
   const r = stream(seed)
   const family = storefront
     ? seed % families.length
     : Math.floor(r(0, families.length))
   const [lime, beam, trim, tile, bay, fraction] = families[family]
-  return {
+  const style = {
     family,
-    lime,
-    beam,
-    trim,
-    tile,
+    lakeside,
+    lime: lakeside
+      ? [0xf4f3ef, 0xf1f0ea, 0xf5f4ef, 0xeff0ed, 0xfaf6ef, 0xebeae4][family]
+      : lime,
+    beam: lakeside ? 0x484d4f : beam,
+    trim: lakeside ? 0x767778 : trim,
+    tile: lakeside ? 0x55595b : tile,
     bay: bay * r(0.94, 1.09),
     fraction: fraction * r(0.92, 1.04),
     stone: [0x6c6861, 0x767574, 0x696d71, 0x80766b][Math.floor(r(0, 4))],
     dado: r(0.38, 0.69),
-    bars: family === 1 ? 2 : family === 3 ? 3 : Math.floor(r(3, 6)),
-    veranda: family === 2 || family === 0 || family === 4,
-    shutters: family === 5 || family === 3,
+    bars: lakeside
+      ? 2
+      : family === 1
+        ? 2
+        : family === 3
+          ? 3
+          : Math.floor(r(3, 6)),
+    veranda: !lakeside && (family === 2 || family === 0 || family === 4),
+    shutters: !lakeside && (family === 5 || family === 3),
     flower: [0xbc3d5d, 0xdf7862, 0xc75b8f, 0xf3c567, 0xffead0][
       Math.floor(r(0, 5))
     ],
     canopy: r(0.35, 0.76),
     trimHeight: r(0.12, 0.23),
   }
+  if (finish) {
+    const pick = (values: string[]) => rgb(values[family % values.length])
+    if (finish.walls) style.lime = pick(finish.walls)
+    if (finish.tiles) style.tile = pick(finish.tiles)
+    if (finish.frames) style.beam = pick(finish.frames)
+    style.fraction = Math.min(0.89, style.fraction * (finish.windowScale ?? 1))
+    if (finish.veranda !== undefined)
+      style.veranda = stream(seed ^ 0x32deb1)() < finish.veranda
+  }
+  return style
 }
 export function windowBays(
   style: ReturnType<typeof character>,
